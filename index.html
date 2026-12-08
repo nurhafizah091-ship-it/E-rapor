@@ -355,7 +355,9 @@ document.addEventListener('click',async e=>{const t=e.target,a=t.dataset.act;
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.g){const[id,f]=t.dataset.g.split('.'),r=db.guru.find(x=>x.id==id);if(r){r[f]=t.value;push('guru',r)}}
  else if(t.dataset.m){const[id,f]=t.dataset.m.split('.'),r=db.mapel.find(x=>x.id==id);if(r){r[f]=t.value;push('mapel',r)}}});
-async function boot(){const u=LG('er-url'),k=LG('er-key');if(!u||!k||!window.supabase)return cfgView();
+/* ISI DUA BARIS INI SEKALI SAJA (Project URL dan anon public key Supabase). Setelah diisi, aplikasi tidak meminta koneksi lagi di perangkat mana pun. */
+const DEF_URL='https://kdvibjpmxrjqgrmvcage.supabase.co',DEF_KEY='sb_publishable_dwTK4lnlASqopGEi6KCz9w_f4QJikog';
+async function boot(){const u=LG('er-url')||DEF_URL,k=LG('er-key')||DEF_KEY;if(!u||!k||!window.supabase)return cfgView();
  sb=supabase.createClient(u,k);const{data:{session}}=await sb.auth.getSession();session?start():authView()}
 /* ===== TAMBAHAN: semester, Excel, logo/ttd/foto, laporan akumulatif ===== */
 document.head.insertAdjacentHTML('beforeend','<style>label.o{font:inherit;font-weight:600;border-radius:9px;cursor:pointer;background:#fff;color:var(--td);border:1px solid var(--t);padding:5px 10px;display:inline-block}.nt{background:#fff8e1;border:1px solid #f0d98c;border-radius:10px;padding:10px 12px;margin-bottom:12px;color:#5b4a00}</style>');
@@ -1592,14 +1594,4 @@ toast=function(m){const el=$('#toast');if(!el)return;const k=toastKind(m),T={ok:
 document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.display!='none'&&e.target.closest&&e.target.closest('#toast'))el.style.display='none'});
 
 boot();
-</script><script id="abd-back">
-/* Tombol kembali ke menu utama ABD (hanya navigasi; tidak menyentuh data/database) */
-(function(){var U='index.html#menu';
-var st=document.createElement('style');st.textContent='#abdfab{position:fixed;right:14px;bottom:46px;z-index:60;display:flex;align-items:center;gap:6px;padding:9px 15px;border:0;border-radius:999px;background:#0f766e;color:#fff;font:700 13px/1 system-ui,sans-serif;box-shadow:0 6px 18px #0004;cursor:pointer}#abdfab:hover{background:#0b4f4a}@media print{#abdfab{display:none!important}}';document.head.appendChild(st);
-var f=document.createElement('button');f.id='abdfab';f.type='button';f.className='noprint';f.textContent='⌂ Kembali ke ABD';f.onclick=function(){location.href=U};document.body.appendChild(f);
-function add(){var r=document.getElementById('root');if(!r)return;var sd=r.querySelector('.side');
- if(sd&&!sd.querySelector('.abd-back')){var b=document.createElement('button');b.type='button';b.className='zi abd-back';b.innerHTML='<i>⌂</i>Kembali ke ABD';b.onclick=function(){location.href=U};
-  var out=sd.querySelector('[data-act="logout"]');if(out&&out.parentNode===sd)sd.insertBefore(b,out);else sd.appendChild(b)}}
-function go(){try{add()}catch(e){}}
-new MutationObserver(go).observe(document.getElementById('root')||document.body,{childList:true});go()})();
 </script></body></html>
