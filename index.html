@@ -1554,10 +1554,10 @@ V.tlogin=()=>{
  if(!LGS.loaded){LGS.loaded=true;lgLoad().then(x=>{if(x&&x.length)LGS.sl=x;if(ui.v=='tlogin')render()})}
  if(!LGS.sl.length)LGS.sl=lgDefault();
  const o=Math.round((+(LG('er-ov')||.82))*100),N=LGS.sl.length;
- return`<h1>Tampilan Halaman Login</h1><p class="sub">Atur gradasi biru dan foto latar slideshow pada halaman login. Pengaturan ini hanya tampil untuk administrator dan tersimpan di browser/perangkat ini.</p>
+ return`<h1>Tampilan Halaman Login</h1><p class="sub">Atur gradasi biru dan foto latar slideshow pada halaman login. Hanya administrator yang dapat mengubahnya. Hasilnya tersimpan di database dan tampil di halaman login semua perangkat.</p>
  <div class="card"><b>Gradasi biru</b><div class="f" style="margin-top:8px;align-items:center"><input type="range" min="20" max="95" value="${o}" data-tlov style="flex:1;max-width:340px;padding:0;border:0"><b id="tlpc" style="min-width:44px">${o}%</b></div>
  <div style="position:relative;height:90px;border-radius:10px;overflow:hidden;margin-top:6px;background:#1565c0"><img id="tlpimg" src="${LGS.sl[0].url}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div id="tlpov" style="position:absolute;inset:0;opacity:${o/100};background:linear-gradient(135deg,rgba(13,71,185,.94),rgba(25,118,210,.88))"></div><div style="position:relative;color:#fff;font-weight:800;text-align:center;line-height:90px">Pratinjau gradasi</div></div></div>
- <div class="card"><b>Foto latar slideshow</b><p class="sub">Unggah file ZIP berisi foto atau beberapa foto (.jpg, .png, .webp). Foto lama diganti dan tersimpan di perangkat ini.</p>
+ <div class="card"><b>Foto latar slideshow</b><p class="sub">Unggah file ZIP berisi foto atau beberapa foto (.jpg, .png, .webp). Foto lama diganti. Foto dikecilkan otomatis, maksimal 10 foto, dan tampil di semua perangkat.</p>
  <div class="f"><label class="p" style="cursor:pointer">Muat ZIP / Foto Latar<input type="file" accept=".zip,image/*" multiple data-tlf style="display:none"></label><button class="o" data-tl="reset">Kembalikan foto bawaan</button></div>
  <p class="sub">Jumlah foto: ${N}</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${LGS.sl.map((x,i)=>`<div><img src="${x.url}" alt="" style="width:100%;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--ln)"><small class="sub">Foto ${i+1}/${N} • ${esc(String(x.name).replace(/^Foto \d+\/\d+ • /,''))}</small></div>`).join('')}</div></div>`};
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.tlov!==undefined){LS('er-ov',(t.value/100).toFixed(2));const p=$('#tlpov'),l=$('#tlpc');if(p)p.style.opacity=t.value/100;if(l)l.textContent=t.value+'%'}});
@@ -1635,6 +1635,38 @@ document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.displ
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)schedule(300)});
  window.addEventListener('online',()=>{if(me)schedule(500)});
  document.addEventListener('focusout',()=>{if(me&&dirty)schedule(900)});
+})();
+
+
+/* ===== FOTO LATAR LOGIN TERSIMPAN DI DATABASE: tampil di semua perangkat, hanya admin yang mengubah ===== */
+(function(){
+ const TB='tampilan_login',oldLoad=lgLoad,oldSave=lgSave,oldClear=lgClear;
+ const comp=blob=>new Promise((ok,no)=>{const u=URL.createObjectURL(blob),im=new Image();
+  im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.72))};
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('foto tidak bisa dibaca'))};im.src=u});
+ const adm=()=>!!(me&&me.role==='admin'&&sb);
+ lgLoad=async function(){
+  if(sb){try{const r=await sb.from(TB).select('*').order('id');
+   if(!r.error){const d=r.data||[],o=d.find(x=>x.id===0);
+    if(o&&o.ov!=null){LS('er-ov',String(o.ov));const e=$('#lgOv');if(e)e.style.opacity=o.ov}
+    const S=d.filter(x=>x.id>0&&x.gambar);
+    return S.length?S.map((x,i)=>({name:`Foto ${i+1}/${S.length} • ${x.nama}`,url:x.gambar,custom:true})):null}}catch(e){}}
+  return oldLoad()};
+ lgSave=async function(P){
+  if(!adm()){try{await oldSave(P)}catch(e){}return}
+  try{const n=Math.min(P.length,10),rows=[];
+   for(let i=0;i<n;i++)rows.push({id:i+1,nama:P[i].name,gambar:await comp(P[i].blob)});
+   let r=await sb.from(TB).upsert(rows);if(r.error)throw r.error;
+   r=await sb.from(TB).delete().gt('id',n);if(r.error)throw r.error;
+   toast(n+' foto latar berhasil disimpan dan tampil di semua perangkat.'+(P.length>n?' (Hanya 10 foto pertama yang dipakai.)':''))
+  }catch(e){try{await oldSave(P)}catch(x){}toast('Gagal menyimpan foto latar ke database ('+(e.message||e)+'). Foto hanya tersimpan di perangkat ini. Pastikan tampilan-login.sql sudah dijalankan.')}};
+ lgClear=async function(){
+  try{await oldClear()}catch(e){}
+  if(adm()){const r=await sb.from(TB).delete().gte('id',1);if(r.error)toast('Gagal menghapus foto latar di database: '+r.error.message)}};
+ let tv=null;
+ document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||t.dataset.tlov===undefined||!adm())return;
+  clearTimeout(tv);tv=setTimeout(async()=>{const r=await sb.from(TB).upsert({id:0,nama:'__ov',gambar:'',ov:+(t.value/100).toFixed(2)});if(r.error)toast('Gagal menyimpan gradasi ke database: '+r.error.message)},700)});
 })();
 
 boot();
