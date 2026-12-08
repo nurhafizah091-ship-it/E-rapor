@@ -1593,5 +1593,49 @@ toast=function(m){const el=$('#toast');if(!el)return;const k=toastKind(m),T={ok:
  clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display='none',k=='ok'||k=='in'?6000:12000)};
 document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.display!='none'&&e.target.closest&&e.target.closest('#toast'))el.style.display='none'});
 
+
+/* ===== REALTIME: perubahan di satu perangkat langsung tampil di perangkat lain ===== */
+(function(){
+ const KNOWN=new Set([...TBL,'nilai','pend','pengaturan','profiles','kok_nilai','kok_desk','nilai_sem','dpl_nilai','dpl_desk']);
+ const SKIPK=/sesi|seen|beat|online|ping|last|login|updated/i;
+ let ch=null,tmr=null,busy=false,PEND=0,LAST=0,first=true,dirty=false;
+ /* push dengan penghitung simpanan tertunda, agar muat ulang tidak menimpa ketikan yang belum tersimpan */
+ push=function(t,row,w=600){const k=t+row.id;if(tm[k]){clearTimeout(tm[k]);tm[k]=0;PEND--}PEND++;
+  tm[k]=setTimeout(async()=>{tm[k]=0;try{const{error}=await sb.from(t).upsert(row);if(error)toast('Gagal menyimpan: '+error.message)}catch(e){}finally{PEND--;LAST=Date.now()}},w)};
+ const typing=()=>{const a=document.activeElement;return !!a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!/^(checkbox|radio|button|submit|file)$/.test(a.type||'')};
+ function schedule(ms){clearTimeout(tmr);tmr=setTimeout(refresh,ms)}
+ async function refresh(){
+  if(!me||!db||!sb)return;
+  if(busy||PEND>0||typing()||document.hidden||document.querySelector('dialog[open]')){schedule(1500);return}
+  busy=true;dirty=false;
+  try{
+   const y=window.scrollY,sc=[...document.querySelectorAll('main,.main,.content,#view,.wrap>div')].map(e=>[e,e.scrollTop]);
+   await load();render();
+   window.scrollTo(0,y);document.querySelectorAll('main,.main,.content,#view,.wrap>div').forEach((e,i)=>{if(sc[i]&&sc[i][0]===e)e.scrollTop=sc[i][1]});
+  }catch(e){}
+  busy=false;
+ }
+ function onChange(p){
+  if(!me||!KNOWN.has(p.table))return;
+  if(Date.now()-LAST<2000)return; /* abaikan gema dari simpanan sendiri */
+  if(p.table==='profiles'&&p.new&&db&&db.users){
+   const o=db.users.find(x=>x.id==p.new.id);
+   if(o&&Object.keys(p.new).filter(k=>!SKIPK.test(k)).every(k=>JSON.stringify(p.new[k])===JSON.stringify(o[k])))return; /* hanya detak sesi */
+  }
+  dirty=true;schedule(700);
+ }
+ function startRT(){
+  try{if(ch)sb.removeChannel(ch)}catch(e){}
+  ch=sb.channel('erapor-realtime').on('postgres_changes',{event:'*',schema:'public'},onChange).subscribe(st=>{
+   if(st==='SUBSCRIBED'){if(!first)schedule(300);first=false}
+  });
+ }
+ const _st=start;start=async function(){await _st();if(me)startRT()};
+ const _bo=boot;
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)schedule(300)});
+ window.addEventListener('online',()=>{if(me)schedule(500)});
+ document.addEventListener('focusout',()=>{if(me&&dirty)schedule(900)});
+})();
+
 boot();
 </script></body></html>
