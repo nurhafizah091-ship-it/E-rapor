@@ -301,7 +301,7 @@ function menu(){const r=me.role,w=r=='guru'&&wali(),A=[],g=t=>A.push(['#',t]),a=
  if(r=='baru')return[];a('dash','Dashboard');a('profil','Profil');
  if(r=='admin'){a('user','Data Pengguna');g('Data Referensi');[['sekolah','Data Sekolah'],['guru','Data Guru'],['siswa','Data Siswa'],['kelas','Data Kelas'],['pemb','Data Pembelajaran'],['eks','Data Ekstrakurikuler'],['tgl','Data Tanggal Rapor']].forEach(x=>a(...x));g('Data Kokurikuler');a('kok:tema','Daftar Tema');a('kok:keg','Kegiatan Kokurikuler');a('kok:kel','Kelompok Kokurikuler')}
  if(r=='guru'){a('tp','Tujuan Pembelajaran');a('nilai','Input Nilai Rapor');a('tersimpan','Nilai Tersimpan');if(pemb())a('neks','Input Nilai Ekskul');
-  if(koord()){g('Nilai Kokurikuler');a('nkok:nilai','Input Nilai Kokurikuler');a('nkok:desk','Deskripsi Kokurikuler')}
+  if(koord()){g('Nilai Kokurikuler');a('nkok:nilai','Input Nilai Kokurikuler');a('nkok:import','Import Nilai Kokurikuler');a('nkok:desk','Deskripsi Kokurikuler')}
   if(w){g('Input Kelengkapan');a('kel:siswa','Update Data Siswa');a('kel:hadir','Input Kehadiran');a('kel:eks','Input Nilai Ekskul');a('kel:cat','Input Catatan Walas');a('kel:naik','Input Kenaikan Kelas')}}
  if(r!='siswa'){g(w?'Cek Penilaian Kelas':'Status Penilaian');a('stat:status','Status Penilaian');a('stat:statistik','Statistik Nilai Rapor');if(r=='guru'){a('capaian','Capaian Nilai Rapor');a('grafik','Grafik Nilai Rapor')}}
  if(r=='admin'||r=='kepsek'||w){g('Cetak Nilai');a('leger','Leger Rapor');a('rapor:pel','Pelengkap Rapor');a('rapor:nilai','Nilai Rapor')}
@@ -1668,6 +1668,51 @@ document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.displ
  document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||t.dataset.tlov===undefined||!adm())return;
   clearTimeout(tv);tv=setTimeout(async()=>{const r=await sb.from(TB).upsert({id:0,nama:'__ov',gambar:'',ov:+(t.value/100).toFixed(2)});if(r.error)toast('Gagal menyimpan gradasi ke database: '+r.error.message)},700)});
 })();
+
+/* ---- Nilai Kokurikuler: Download Format & Import Nilai (disamakan dengan Input Nilai Rapor) ---- */
+const _nkokV=V.nkok;
+V.nkok=()=>{
+ const imp=ui.ktab=='import';if(imp)ui.ktab='nilai';
+ let h;try{h=_nkokV()}finally{if(imp)ui.ktab='import'}
+ const T=tabs('ktab',[['nilai','Input nilai kokurikuler'],['import','Import nilai kokurikuler'],['desk','Deskripsi kokurikuler']]);
+ const i=h.indexOf('<div class="tabs noprint">'),j=i<0?-1:h.indexOf('</div>',i)+6;
+ if(i<0)return h;
+ if(!imp)return h.slice(0,i)+T+h.slice(j);
+ const L=me.role=='admin'?db.kok_kelompok:db.kok_kelompok.filter(k=>k.koordinator==me.guru),
+  KG=db.kok_kel_kegiatan.filter(x=>x.kelompok==ui.kel).map(x=>db.kok_kegiatan.find(k=>k.id==x.kegiatan)).filter(Boolean),
+  head=h.slice(0,i).replace(/<p class="sub">[\s\S]*?<\/p>/,'<p class="sub">Unduh format Excel dari aplikasi ini, isi capaian tiap subdimensi (Berkembang, Cakap, atau Mahir), lalu pilih filenya untuk diimpor.</p>');
+ return head+T+`<div class="card"><select data-ui="kel">${opts(L,ui.kel,'Pilih kelompok')}</select> <select data-ui="keg">${opts(KG,ui.keg,'Pilih kegiatan')}</select></div>`
+  +(ui.kel&&ui.keg?`<div class="card"><div class="f noprint"><button class="o" data-xa="exp:nkok">Download Format Nilai Kelompok ini</button><label class="o">Pilih File Nilai / Import Nilai<input type="file" accept=".xlsx,.xls,.csv" data-xi="nkok" style="display:none"></label></div><p class="sub">Kolom NISN dan Nama jangan diubah. Isi kolom subdimensi dengan Berkembang, Cakap, atau Mahir (boleh disingkat B, C, M). Kolom yang dikosongkan tidak mengubah nilai yang sudah ada. Format berisi semua dimensi profil lulusan pada kegiatan yang dipilih.</p></div>`:'<div class="emp">Pilih kelompok yang punya anggota dan kegiatan.</div>');
+};
+const nkokCols=()=>{const kg=db.kok_kegiatan.find(k=>k.id==ui.keg)||{},pf=ids(kg.profil),C=[];
+ DIM.forEach(d=>d[2].forEach((n,i)=>{if(pf.includes(d[0]+'.'+i))C.push({sub:d[0]+'.'+i,head:d[1]+' | '+n})}));return C};
+const nkokAng=()=>db.kok_anggota.filter(a=>a.kelompok==ui.kel).map(a=>db.siswa.find(s=>s.id==a.siswa)).filter(Boolean);
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-xa="exp:nkok"]');if(!b)return;
+ if(!ui.kel||!ui.keg)return toast('Pilih kelompok dan kegiatan dulu.');
+ const C=nkokCols(),A=nkokAng();
+ if(!C.length)return toast('Kegiatan ini belum punya profil lulusan. Atur di Kegiatan Kokurikuler.');
+ if(!A.length)return toast('Kelompok ini belum punya anggota.');
+ const rows=A.map(s=>{const o={NISN:String(s.nisn||''),Nama:s.nama};C.forEach(c=>o[c.head]=(db.kok_nilai[`${ui.kel}|${ui.keg}|${s.id}|${c.sub}`]||{}).predikat||'');return o});
+ const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(rows);ws['!cols']=[{wch:14},{wch:30},...C.map(()=>({wch:26}))];
+ XLSX.utils.book_append_sheet(wb,ws,'Nilai');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Petunjuk pengisian nilai kokurikuler'],['Kelompok',nm('kok_kelompok',ui.kel)],['Kegiatan',nm('kok_kegiatan',ui.keg)],[''],['1. Jangan mengubah kolom NISN, Nama, dan judul kolom.'],['2. Isi kolom subdimensi dengan: Berkembang, Cakap, atau Mahir (boleh disingkat B, C, M).'],['3. Kolom yang dikosongkan tidak mengubah nilai yang sudah ada.'],['4. Isi tidak boleh berupa formula.'],['5. Simpan file lalu pilih di menu Import Nilai Kokurikuler.']]),'Petunjuk');
+ XLSX.writeFile(wb,'nilai-kokurikuler-'+nm('kok_kelompok',ui.kel)+'-'+nm('kok_kegiatan',ui.keg)+'.xlsx')},true);
+document.addEventListener('change',async e=>{
+ const t=e.target;if(t.dataset.xi!='nkok'||!t.files[0])return;e.stopImmediatePropagation();
+ const f=t.files[0];t.value='';
+ if(db.set.inputOpen===false)return toast('Input nilai sedang ditutup administrator.');
+ if(!ui.kel||!ui.keg)return toast('Pilih kelompok dan kegiatan dulu.');
+ let R;try{R=await XL.read(f)}catch(x){return toast('Berkas Excel tidak bisa dibaca.')}
+ if(!R.length)return toast('Tidak ada data. Pastikan baris judul kolom tidak diubah.');
+ const C=nkokCols(),A=nkokAng(),z=v=>String(v||'').replace(/^0+/,''),SH={b:'Berkembang',c:'Cakap',m:'Mahir'};let n=0,sw=0;const up=[];
+ for(const r of R){const nisn=gx(r,'nisn'),s=nisn&&A.find(x=>z(x.nisn)==z(nisn));if(!s)continue;sw++;
+  for(const c of C){const raw=String(r[c.head.toLowerCase()]??'').trim();if(!raw)continue;
+   const v=PRD.find(p=>p.toLowerCase()==raw.toLowerCase())||SH[raw.toLowerCase()];if(!v)continue;
+   const id=`${ui.kel}|${ui.keg}|${s.id}|${c.sub}`,o=db.kok_nilai[id]={id,kelompok:ui.kel,kegiatan:ui.keg,siswa:s.id,sub:c.sub,predikat:v};up.push(o);n++}}
+ if(!n)return toast(sw?'Tidak ada capaian yang terbaca. Isi dengan Berkembang, Cakap, atau Mahir.':'Tidak ada siswa yang cocok. Pakai format hasil unduhan dari aplikasi ini.');
+ if(await ups('kok_nilai',up)){render();toast(n+' capaian kokurikuler diimpor untuk '+sw+' siswa.')}
+},true);
 
 boot();
 </script></body></html>
