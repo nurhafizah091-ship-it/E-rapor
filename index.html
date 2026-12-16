@@ -1338,6 +1338,14 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset.uk;if(
   if(!confirm('Hapus mapel "'+n+'" dari kelas '+nm('kelas',kid)+'?'+(nn?'\n\nPERHATIAN: '+nn+' nilai siswa pada mapel ini ikut terhapus.':'')+'\nTujuan pembelajaran (TP) mapel ini di kelas tersebut juga ikut terhapus.')){t.checked=true;return}
   for(const m of rows){for(const[x,c]of CASC.mapel)await sb.from(x).delete().eq(c,m.id);const{error}=await sb.from('mapel').delete().eq('id',m.id);if(error){toast(error.message);t.checked=true;return}}
   await load();render();toast('Mapel dihapus dari kelas '+nm('kelas',kid)+'.')}});
+/* Hapus NIS seluruh siswa (admin) */
+const _vsN=V.siswa;V.siswa=function(){const h=_vsN.apply(this,arguments);if(me.role!='admin'||ui.sd)return h;const n=db.siswa.filter(x=>String(x.nis||'').trim()).length,i=h.indexOf('</p>');
+ const c=`<div class="card noprint"><b>Hapus NIS seluruh siswa</b><p class="sub">Mengosongkan kolom NIS pada semua siswa di semua kelas (${n} siswa saat ini memiliki NIS). NISN dan data lain tidak berubah. Cetak pelengkap rapor akan ikut kosong untuk NIS.</p><button class="x" data-zx="clrnis"${n?'':' disabled'}>Hapus NIS semua siswa</button></div>`;
+ return i<0?c+h:h.slice(0,i+4)+c+h.slice(i+4)};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-zx="clrnis"]');if(!b)return;const L=db.siswa.filter(x=>String(x.nis||'').trim());if(!L.length)return toast('NIS semua siswa sudah kosong.');
+ if(!confirm('Hapus NIS dari '+L.length+' siswa? Tindakan ini tidak dapat dibatalkan.'))return;
+ const ids=L.map(x=>x.id);for(let i=0;i<ids.length;i+=100){const{error}=await sb.from('siswa').update({nis:''}).in('id',ids.slice(i,i+100));if(error)return toast('Gagal menghapus NIS: '+error.message)}
+ await load();render();toast('NIS '+L.length+' siswa dikosongkan.')});
 /* ---- Tampilan awal (login) bergaya e-Rapor SMP 2026.6 ---- */
 document.head.insertAdjacentHTML('beforeend',`<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>
 .zlog{font-family:'Inter',system-ui,-apple-system,sans-serif;background:#f8fafc;color:#1e293b;min-height:calc(100vh - 34px);display:flex;flex-direction:column}
