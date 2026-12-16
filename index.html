@@ -86,7 +86,7 @@ const wali=()=>db.kelas.some(k=>k.wali&&k.wali==me.guru),koord=()=>db.kok_kelomp
 function menu(){const r=me.role,L=r=='admin'?['dash','user','guru','kelas','eks','kok','stat','leger','rapor','set']:r=='kepsek'?['dash','stat','leger','rapor']:r=='guru'?['dash','tp','nilai',...(koord()?['nkok']:[]),...(pemb()?['neks']:[]),...(wali()?['kel','stat','leger','rapor']:[])]:r=='siswa'?['rapor']:[];return L.map(k=>[k,NAME[k]])}
 const own=()=>me.role=='guru'&&['tp','nilai','tersimpan','capaian','ndpl','grafik'].includes(ui.v);
 function kls(){if(me.role!='guru')return db.kelas;if(own())return db.kelas.filter(k=>db.mapel.some(m=>m.kelas==k.id&&m.guru==me.guru));if(ui.v=='neks'||(ui.v=='stat'&&!wali()))return db.kelas;return db.kelas.filter(k=>k.wali==me.guru)}
-const MP=()=>db.mapel.filter(m=>m.kelas==ui.kelas&&(!own()||m.guru==me.guru)),SW=()=>db.siswa.filter(s=>s.kelas==ui.kelas);
+const MP=()=>db.mapel.filter(m=>m.kelas==ui.kelas&&(!own()||m.guru==me.guru)),SW=()=>db.siswa.filter(s=>s.kelas==ui.kelas).sort(cmpN);
 const nm=(c,id,f='nama')=>(db[c].find(x=>x.id==id)||{})[f]||'';
 const ids=x=>(x||'').split(',').filter(Boolean);
 const opts=(a,v,ph,l='nama')=>`<option value="">${ph}</option>`+a.map(x=>`<option value="${x.id}"${x.id==v?' selected':''}>${esc(x[l])}</option>`).join('');
@@ -113,8 +113,10 @@ function authView(){$('#root').innerHTML=`<div class="auth"><h1>e-Rapor SMP</h1>
 async function auth(up){const e=$('#em').value.trim(),p=$('#pw').value;if(!e||p.length<6)return toast('Isi email dan kata sandi (minimal 6 karakter).');
  const r=up?await sb.auth.signUp({email:e,password:p}):await sb.auth.signInWithPassword({email:e,password:p});
  if(r.error)return toast(r.error.message);if(!r.data.session)return toast('Akun dibuat. Konfirmasi lewat email, lalu masuk.');start()}
+/* urutan siswa: abjad nama (A-Z) */
+function cmpN(a,b){return String(a.nama||'').trim().localeCompare(String(b.nama||'').trim(),'id',{sensitivity:'base'})}
 async function load(){const n=TBL.length,rs=await Promise.all([...TBL.map(t=>sb.from(t).select('*')),sb.from('nilai').select('*'),sb.from('pend').select('*'),sb.from('pengaturan').select('*'),sb.from('profiles').select('*'),sb.from('kok_nilai').select('*'),sb.from('kok_desk').select('*')]);
- const d=EMPTY();TBL.forEach((t,i)=>d[t]=rs[i].data||[]);(rs[n].data||[]).forEach(x=>d.nilai[x.siswa+'|'+x.mapel]=x);(rs[n+1].data||[]).forEach(x=>d.pend[x.id]=x);
+ const d=EMPTY();TBL.forEach((t,i)=>d[t]=rs[i].data||[]);if(Array.isArray(d.siswa))d.siswa.sort(cmpN);(rs[n].data||[]).forEach(x=>d.nilai[x.siswa+'|'+x.mapel]=x);(rs[n+1].data||[]).forEach(x=>d.pend[x.id]=x);
  Object.assign(d.set,(rs[n+2].data||[])[0]?.data||{});d.users=rs[n+3].data||[];(rs[n+4].data||[]).forEach(x=>d.kok_nilai[x.id]=x);(rs[n+5].data||[]).forEach(x=>d.kok_desk[x.id]=x);db=d}
 async function start(){
  const{data:{user}}=await sb.auth.getUser();const p=await sb.from('profiles').select('*').eq('id',user.id).single();
@@ -1306,7 +1308,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-zx]');if(!
 /* ---- Data Kelas (Anggota) dan Detail/Edit Siswa (panduan hlm. 37-41) ---- */
 ui.ang='';ui.sd='';ui.sm='';
 const _vkZ=V.kelas;V.kelas=function(){let h=_vkZ.apply(this,arguments),K=db.kelas.find(k=>k.id==ui.ang);
- if(ui.ang&&K){const A=db.siswa.filter(s=>s.kelas==K.id);return`<h1>Anggota Rombel ${esc(K.nama)}</h1><p class="sub">Wali kelas: ${esc(nm('guru',K.wali))||'-'}. Klik Hapus untuk mengeluarkan siswa yang salah ditempatkan.</p><div class="f noprint"><button class="o" data-zx="angback">Kembali</button></div><div class="card">${tbl(['No','Nama Siswa','NIS','NISN','Opsi'],A.map((s,i)=>[i+1,esc(s.nama),esc(s.nis),esc(s.nisn),del('siswa',s.id)]))}</div>`}
+ if(ui.ang&&K){const A=db.siswa.filter(s=>s.kelas==K.id).sort(cmpN);return`<h1>Anggota Rombel ${esc(K.nama)}</h1><p class="sub">Wali kelas: ${esc(nm('guru',K.wali))||'-'}. Klik Hapus untuk mengeluarkan siswa yang salah ditempatkan.</p><div class="f noprint"><button class="o" data-zx="angback">Kembali</button></div><div class="card">${tbl(['No','Nama Siswa','NIS','NISN','Opsi'],A.map((s,i)=>[i+1,esc(s.nama),esc(s.nis),esc(s.nisn),del('siswa',s.id)]))}</div>`}
  return repT(h,'<th>Wali kelas</th>',tbl(['No','Rombel','Fase','Wali Kelas','Jumlah Siswa','Opsi'],db.kelas.map((k,i)=>[i+1,esc(k.nama),esc(k.fase),esc(nm('guru',k.wali)),db.siswa.filter(s=>s.kelas==k.id).length,`<button class="o" data-zx="ang:${k.id}">Anggota</button> ${del('kelas',k.id)}`])))};
 const _vsD=V.siswa;V.siswa=function(){const s=db.siswa.find(x=>x.id==ui.sd);if(!s)return _vsD.apply(this,arguments);const I=(db.set.idSiswa||{})[s.id]||{},E=ui.sm=='edt',dis=db.set.inputOpen===false?'':'';
  const bk=`<div class="f noprint"><button class="o" data-zx="sback">Kembali</button>${E?'<button class="p" data-zx="ssave">Simpan</button>':''}</div>`,tgl=/^\d{4}-/.test(s.tgl||'')?s.tgl:'';
