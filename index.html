@@ -321,7 +321,7 @@ const sts=a=>`<div class="grid">${a.map(c=>`<div class="stat"><b>${c[0]}</b>${c[
 V.dash=()=>{const S=db.set,r=me.role,G=me.guru,open=S.inputOpen!==false;
  if(r=='siswa'){const s=db.siswa.find(x=>x.id==me.siswa)||{};return hd()+`<div class="card"><b>Data rombel dan kelompok kokurikuler Anda</b>${tbl(['Jenis','Nama'],[['Rombel',esc(nm('kelas',s.kelas))],...db.kok_anggota.filter(a=>a.siswa==s.id).map(a=>['Kokurikuler',esc(nm('kok_kelompok',a.kelompok))]),...db.eks_anggota.filter(a=>a.siswa==s.id).map(a=>['Ekstrakurikuler',esc(nm('ekskul',a.ekskul))])])}</div><div class="card"><b>Data file nilai yang tersedia</b><p>${shared(s.id)?'Rapor semester ini sudah tersedia di menu Download Rapor.':'Belum ada rapor yang dibagikan sekolah.'}</p></div>`}
  if(r=='guru'){const ms=db.mapel.filter(m=>m.guru==G),ks=[...new Set(ms.map(m=>m.kelas))],eks=db.ekskul.filter(e=>e.pembina==G),tot=ms.reduce((n,m)=>n+db.siswa.filter(s=>s.kelas==m.kelas).length,0),nf=ms.reduce((n,m)=>n+db.siswa.filter(s=>s.kelas==m.kelas&&avg(s.id,m.id)!==null).length,0);
-  const T=[['Input tujuan pembelajaran',pct(ms.filter(m=>db.tp.some(t=>t.mapel==m.id)).length,ms.length)],['Input nilai mata pelajaran',pct(nf,tot)]];
+  const T=[['Input tujuan pembelajaran',pct(ms.filter(m=>tpList(m.id).length>0).length,ms.length)],['Input nilai mata pelajaran',pct(nf,tot)]];
   if(wali()){const W=db.siswa.filter(s=>db.kelas.some(k=>k.id==s.kelas&&k.wali==G)),P=s=>db.pend[s.id]||{};T.push(['Input kehadiran',pct(W.filter(s=>P(s).s!==undefined&&P(s).s!=='').length,W.length)],['Input catatan wali kelas',pct(W.filter(s=>P(s).cat).length,W.length)])}
   if(eks.length){const A=db.eks_anggota.filter(a=>eks.some(e=>e.id==a.ekskul));T.push(['Input nilai ekstrakurikuler',pct(A.filter(a=>a.predikat).length,A.length)])}
   if(koord()){const A=db.kok_anggota.filter(a=>db.kok_kelompok.some(k=>k.id==a.kelompok&&k.koordinator==G));T.push(['Input deskripsi kokurikuler',pct(A.filter(a=>(db.kok_desk[a.kelompok+'|'+a.siswa]||{}).teks).length,A.length)])}
@@ -422,7 +422,7 @@ async function impSiswa(R){let n=0,k=0;const kl=[],ss=[];
 async function impNilai(R){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');let n=0;
  for(const r of R){const s=SW().find(x=>x.nisn==gx(r,'nisn')),v=r['nilai'];if(!s||v===''||v===undefined||isNaN(+v))continue;const k=s.id+'|'+ui.mapel,o=db.nilai[k]=db.nilai[k]||{id:k,siswa:s.id,mapel:ui.mapel,tc:'',pp:'',dt:'',dr:''};o.nilai=Math.max(0,Math.min(100,+v));if(!o.dt&&!o.dr)gen(o,ui.mapel);push('nilai',o,100);n++}
  render();toast(n?n+' nilai diimpor (cocokkan lewat NISN).':'Tidak ada nilai yang cocok. Pakai kolom NISN dan Nilai.')}
-async function impTP(R){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');const have=db.tp.filter(t=>t.mapel==ui.mapel).map(t=>t.teks),n=[];
+async function impTP(R){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');const have=tpList(ui.mapel).map(t=>t.teks),n=[];
  R.forEach(r=>{const t=gx(r,'tp','tujuan');if(t&&!have.includes(t)&&!n.some(x=>x.teks==t))n.push({id:uid(),mapel:ui.mapel,teks:t})});
  if(!n.length)return toast('Tidak ada TP baru. Pakai kolom TP.');const{error}=await sb.from('tp').insert(n);if(error)return toast(error.message);db.tp.push(...n);render();toast(n.length+' TP ditambahkan.')}
 async function impEks(R){if(!ui.eks)return toast('Pilih ekstrakurikuler dulu.');const up=[];
@@ -434,7 +434,7 @@ async function impRiwayat(R){const rows=[];for(const r of R){const s=db.siswa.fi
 document.addEventListener('click',async e=>{const t=e.target,x=t.dataset.xa;if(!x)return;const[a,k]=x.split(':');
  if(a=='exp'){if(k=='siswa')XL.save('data-siswa.xlsx',db.siswa.map(s=>({Nama:s.nama,NIPD:s.nis,NISN:s.nisn,'Tempat Lahir':s.tmp||'','Tanggal Lahir':s.tgl||'','Rombongan Belajar Saat Ini':nm('kelas',s.kelas)})),'Peserta Didik');
   else if(k=='nilai'){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');XL.save('nilai-'+nm('kelas',ui.kelas)+'-'+nm('mapel',ui.mapel)+'.xlsx',SW().map(s=>{const r=db.nilai[s.id+'|'+ui.mapel]||{},o={NISN:s.nisn,Nama:s.nama,Nilai:avg(s.id,ui.mapel)??''};tpList(ui.mapel).forEach((t,i)=>o['TP'+(i+1)]=ids(r.tc).includes(t.id)?'T':ids(r.pp).includes(t.id)?'R':'');return o}),'Nilai')}
-  else if(k=='tp'){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');const L=db.tp.filter(t=>t.mapel==ui.mapel);XL.save('tp-'+nm('mapel',ui.mapel)+'.xlsx',L.length?L.map((t,i)=>({No:i+1,TP:t.teks})):[{No:1,TP:''}],'TP')}
+  else if(k=='tp'){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');const L=tpList(ui.mapel);XL.save('tp-'+nm('mapel',ui.mapel)+'.xlsx',L.length?L.map((t,i)=>({No:i+1,TP:t.teks})):[{No:1,TP:''}],'TP')}
   else if(k=='eks'){if(!ui.eks)return toast('Pilih ekstrakurikuler dulu.');XL.save('ekskul-'+nm('ekskul',ui.eks)+'.xlsx',db.eks_anggota.filter(a=>a.ekskul==ui.eks).map(a=>{const s=db.siswa.find(y=>y.id==a.siswa)||{};return{NISN:s.nisn||'',Nama:s.nama||'',Kelas:nm('kelas',s.kelas),Predikat:a.predikat||'',Deskripsi:a.desk||''}}),'Ekskul')}
   else if(k=='riwayat'){const L=Object.values(db.nsem||{}).map(r=>{const s=db.siswa.find(y=>y.id==r.siswa)||{};return{NISN:s.nisn||'',Nama:s.nama||'',Semester:r.sem,Mapel:r.mapel,Nilai:r.nilai}});XL.save('riwayat-nilai.xlsx',L.length?L:[{NISN:'',Nama:'',Semester:1,Mapel:'',Nilai:''}],'Riwayat')}}
  else if(a=='tpl')XL.save('template-dapodik-peserta-didik.xlsx',[{Nama:'Contoh Siswa',NIPD:'2024999',NISN:'0061234999','Tempat Lahir':'Palu','Tanggal Lahir':'2011-01-01','Rombongan Belajar Saat Ini':'VII-A'}],'Peserta Didik');
@@ -460,10 +460,10 @@ async function authView(){const{data:ada}=await sb.rpc('ada_admin');
 async function auth(){const u=$('#em').value,p=$('#pw').value;if(!u||!p)return toast('Isi username dan password.');const r=await sb.auth.signInWithPassword({email:UE(u),password:p});if(r.error)return toast(/invalid login/i.test(r.error.message)?'Username atau password salah. (Jika baru setup: pastikan username administrator, password administrator.)':'Gagal masuk: '+r.error.message);start()}
 /* TP: satu guru per mapel dan tingkat, berlaku untuk semua kelas di tingkat itu */
 const tk=kid=>{const n=(nm('kelas',kid)||'').trim().toUpperCase(),m=n.match(/^(VIII|VII|IX|8|7|9)/);return m?({VII:7,VIII:8,IX:9,7:7,8:8,9:9})[m[1]]:n};
-const tpList=mid=>{const m=db.mapel.find(x=>x.id==mid);if(!m)return[];const t=tk(m.kelas),s=db.mapel.filter(x=>x.nama==m.nama&&tk(x.kelas)==t).map(x=>x.id);return db.tp.filter(x=>s.includes(x.mapel))};
+const tpList=mid=>{const m=db.mapel.find(x=>x.id==mid);if(!m)return[];const t=tk(m.kelas),s=db.mapel.filter(x=>x.nama==m.nama&&tk(x.kelas)==t&&(x.guru||'')==(m.guru||'')).map(x=>x.id);return db.tp.filter(x=>s.includes(x.mapel))};
 const normTP=t=>t.trim().replace(/^peserta didik (dapat )?/i,'').replace(/^./,c=>c.toLowerCase());
 V.tp=()=>{const L=ui.mapel?tpList(ui.mapel):[],used=id=>Object.values(db.nilai).some(r=>ids(r.tc).includes(id)||ids(r.pp).includes(id));
- return`<h1>Tujuan Pembelajaran</h1><p class="sub">Cukup diinput satu guru untuk mapel dan tingkat yang sama; berlaku bagi semua kelas di tingkat itu. Tulis diawali huruf kecil tanpa kata "Peserta didik dapat", misal: memahami makna kedaulatan rakyat. Maksimal 10 TP sekali simpan. TP yang sudah dipakai pada nilai tidak bisa dihapus.</p><div class="card">${pickK()} ${pickM()}</div>${ui.mapel?`<div class="card"><textarea id="tpm" rows="5" style="width:100%" placeholder="Satu TP per baris (maksimal 10)"></textarea><br><button class="p" data-act="tpadd">Simpan TP</button></div><div class="card">${tbl(['No','Tujuan pembelajaran','Kelas input',''],L.map((t,i)=>[i+1,esc(t.teks),esc(nm('kelas',nm('mapel',t.mapel,'kelas'))),used(t.id)?'Dipakai':del('tp',t.id)]))}</div>`:'<div class="emp">Pilih kelas dan mapel dulu.</div>'}`};
+ return`<h1>Tujuan Pembelajaran</h1><p class="sub">TP diinput satu kali oleh guru pengampu dan berlaku untuk semua kelas di tingkat yang sama yang mapelnya diampu guru yang sama. Jika guru pengampunya berbeda, TP diisi terpisah (contoh: VIII A guru 1, VIII B dan VIII C guru 2: VIII B dan VIII C memakai TP yang sama, VIII A punya TP sendiri). Pengaturan ini berlaku untuk semua tingkat. Tulis diawali huruf kecil tanpa kata "Peserta didik dapat", misal: memahami makna kedaulatan rakyat. Maksimal 10 TP sekali simpan. TP yang sudah dipakai pada nilai tidak bisa dihapus.</p><div class="card">${pickK()} ${pickM()}</div>${ui.mapel?`<div class="card"><textarea id="tpm" rows="5" style="width:100%" placeholder="Satu TP per baris (maksimal 10)"></textarea><br><button class="p" data-act="tpadd">Simpan TP</button></div><div class="card">${tbl(['No','Tujuan pembelajaran','Kelas input',''],L.map((t,i)=>[i+1,esc(t.teks),esc(nm('kelas',nm('mapel',t.mapel,'kelas'))),used(t.id)?'Dipakai':del('tp',t.id)]))}</div>`:'<div class="emp">Pilih kelas dan mapel dulu.</div>'}`};
 inj('tp',()=>xbar('tp'));
 async function impNilai(R){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');let n=0;const tp=tpList(ui.mapel);
  for(const r of R){const s=SW().find(x=>x.nisn==gx(r,'nisn')),v=r['nilai'];if(!s||v===''||v===undefined||isNaN(+v))continue;const k=s.id+'|'+ui.mapel,o=db.nilai[k]=db.nilai[k]||{id:k,siswa:s.id,mapel:ui.mapel,tc:'',pp:'',dt:'',dr:''};o.nilai=Math.max(0,Math.min(100,+v));
@@ -1028,7 +1028,7 @@ async function pindahSiswa(sel,to,withNilai){
   if(withNilai)db.mapel.filter(m=>m.kelas==from).forEach(m=>{const k=id+'|'+m.id,r=db.nilai[k];if(!r)return;
    const t=db.mapel.find(x=>x.kelas==to&&(x.nama||'').toLowerCase()==(m.nama||'').toLowerCase());if(!t){nx++;return}
    const nk=id+'|'+t.id,ex=db.nilai[nk];if(ex&&ex.nilai!=null&&ex.nilai!==''){nx++;return}
-   const mp=ls=>ids(ls).map(i=>{if(tk(from)==tk(to))return i;const o=db.tp.find(x=>x.id==i);if(!o)return null;const n=tpList(t.id).find(x=>(x.teks||'').trim().toLowerCase()==(o.teks||'').trim().toLowerCase());return n?n.id:null}).filter(Boolean).join(','),
+   const mp=ls=>ids(ls).map(i=>{if(tpList(t.id).some(x=>x.id==i))return i;const o=db.tp.find(x=>x.id==i);if(!o)return null;const n=tpList(t.id).find(x=>(x.teks||'').trim().toLowerCase()==(o.teks||'').trim().toLowerCase());return n?n.id:null}).filter(Boolean).join(','),
     nr={...r,id:nk,mapel:t.id,tc:mp(r.tc),pp:mp(r.pp)};db.nilai[nk]=nr;delete db.nilai[k];mv.push(nr);del.push(k);nn++});
   s.kelas=to;upd.push(s)}
  if(!upd.length)return toast('Siswa sudah berada di kelas tujuan.');
@@ -1158,7 +1158,7 @@ V.dash=()=>{
  const side=(t,a)=>`<div class="zbox"><h4>${t}</h4><div class="zin zlinks">${a.join('')}</div></div>`;
  if(r=='guru'){
   const ms=db.mapel.filter(m=>m.guru==G),ks=[...new Set(ms.map(m=>m.kelas))],eks=db.ekskul.filter(e=>e.pembina==G),tot=ms.reduce((n,m)=>n+db.siswa.filter(s=>s.kelas==m.kelas).length,0),nf=ms.reduce((n,m)=>n+db.siswa.filter(s=>s.kelas==m.kelas&&avg(s.id,m.id)!==null).length,0);
-  const T=[['Input Tujuan Pembelajaran',pct(ms.filter(m=>db.tp.some(t=>t.mapel==m.id)).length,ms.length)],['Input Nilai Mata Pelajaran',pct(nf,tot)]];
+  const T=[['Input Tujuan Pembelajaran',pct(ms.filter(m=>tpList(m.id).length>0).length,ms.length)],['Input Nilai Mata Pelajaran',pct(nf,tot)]];
   if(wali()){const W=db.siswa.filter(s=>db.kelas.some(k=>k.id==s.kelas&&k.wali==G)),P=s=>db.pend[s.id]||{};T.push(['Input Kehadiran',pct(W.filter(s=>P(s).s!==undefined&&P(s).s!=='').length,W.length)],['Input Catatan Wali Kelas',pct(W.filter(s=>P(s).cat).length,W.length)])}
   if(eks.length){const A=db.eks_anggota.filter(a=>eks.some(e=>e.id==a.ekskul));T.push(['Input Nilai Ekstrakurikuler (Pembina)',pct(A.filter(a=>a.predikat).length,A.length)])}
   if(koord()){const A=db.kok_anggota.filter(a=>db.kok_kelompok.some(k=>k.id==a.kelompok&&k.koordinator==G));T.push(['Input Deskripsi Kokurikuler',pct(A.filter(a=>(db.kok_desk[a.kelompok+'|'+a.siswa]||{}).teks).length,A.length)])}
@@ -1348,6 +1348,14 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-zx="
  if(!confirm('Hapus NIS dari '+L.length+' siswa? Tindakan ini tidak dapat dibatalkan.'))return;
  const ids=L.map(x=>x.id);for(let i=0;i<ids.length;i+=100){const{error}=await sb.from('siswa').update({nis:''}).in('id',ids.slice(i,i+100));if(error)return toast('Gagal menghapus NIS: '+error.message)}
  await load();render();toast('NIS '+L.length+' siswa dikosongkan.')});
+/* Salin TP dari kelompok guru lain pada tingkat dan mapel yang sama */
+const tpSrc=m=>{const t=tk(m.kelas),have=tpList(m.id).map(x=>(x.teks||'').trim().toLowerCase()),ids2=db.mapel.filter(x=>x.nama==m.nama&&tk(x.kelas)==t&&(x.guru||'')!=(m.guru||'')).map(x=>x.id),seen=new Set(),L=[];
+ db.tp.filter(x=>ids2.includes(x.mapel)).forEach(x=>{const k=(x.teks||'').trim().toLowerCase();if(!k||have.includes(k)||seen.has(k))return;seen.add(k);L.push(x)});return L};
+const _vtpG=V.tp;V.tp=function(){const h=_vtpG.apply(this,arguments),m=ui.mapel&&db.mapel.find(x=>x.id==ui.mapel);if(!m)return h;const L=tpSrc(m);if(!L.length)return h;const i=h.indexOf('</p>'),
+ c=`<div class="card noprint"><b>Salin TP dari guru lain</b><p class="sub">Ada ${L.length} TP untuk mapel ini di tingkat yang sama yang diinput guru pengampu lain. Salin bila ingin dipakai sebagai dasar TP guru ini (TP yang sama tidak digandakan).</p><button class="o" data-zx="tpcopy">Salin ${L.length} TP</button></div>`;
+ return i<0?c+h:h.slice(0,i+4)+c+h.slice(i+4)};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-zx="tpcopy"]');if(!b)return;const m=db.mapel.find(x=>x.id==ui.mapel);if(!m)return;const L=tpSrc(m);if(!L.length)return toast('Tidak ada TP baru untuk disalin.');
+ if(!confirm('Salin '+L.length+' TP ke mapel ini?'))return;const n=L.map(x=>({id:uid(),mapel:m.id,teks:x.teks})),{error}=await sb.from('tp').insert(n);if(error)return toast(error.message);db.tp.push(...n);render();toast(n.length+' TP disalin.')});
 /* ---- Tampilan awal (login) bergaya e-Rapor SMP 2026.6 ---- */
 document.head.insertAdjacentHTML('beforeend',`<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>
 .zlog{font-family:'Inter',system-ui,-apple-system,sans-serif;background:#f8fafc;color:#1e293b;min-height:calc(100vh - 34px);display:flex;flex-direction:column}
