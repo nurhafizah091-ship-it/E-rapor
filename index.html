@@ -1650,7 +1650,8 @@ document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.displ
    try{const{error}=await sb.from(t).upsert(rows);if(!error)return'';em=error.message||'gagal'}catch(e){em=e.message||String(e)}
    if(a<2)await sleep(700*(a+1))}
   return em}
- function ok(k,v){if(Q.get(k)===v){Q.delete(k);PEND=Q.size}}
+ let VER=0;const TOUCH=new Map();
+ function ok(k,v){const x=TOUCH.get(k);if(x&&x.row===v.row)x.doneAt=Date.now();if(Q.get(k)===v){Q.delete(k);PEND=Q.size}}
  function bad(k,v,e){if(Q.get(k)===v){v.fail=true;v.err=e;v.at=Date.now()+6000}}
  async function saveRows(t,items){
   const e=await up1(t,items.map(x=>x[1].row));
@@ -1671,7 +1672,16 @@ document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.displ
   finally{PG.err=[...Q.values()].some(v=>v.fail);pgEnd();failUI();arm()}}
  function flush(){if(cur){again=true;return cur}cur=run().finally(()=>{cur=null});return cur}
  /* push: data masuk antrian, dikirim bergelombang dalam satu permintaan, diulang jika gagal, tidak pernah hilang diam-diam */
- push=function(t,row,w=600){const k=t+row.id;Q.set(k,{t,row,at:Date.now()+w});PEND=Q.size;arm()};
+ push=function(t,row,w=600){const k=t+row.id;VER++;TOUCH.set(k,{t,row,ts:Date.now(),doneAt:0});Q.set(k,{t,row,at:Date.now()+w});PEND=Q.size;arm()};
+ /* Setelah data dibaca ulang dari server, tempelkan kembali ubahan lokal yang belum/baru saja tersimpan,
+    supaya isian guru tidak kembali kosong dan baris lama dari server tidak menimpa data baru. */
+ function put(t,row){if(!db)return;
+  if(t=='pengaturan'){if(row.data&&db.set&&row.data!==db.set)Object.assign(db.set,row.data);return}
+  const c=db[t];if(Array.isArray(c)){const i=c.findIndex(x=>x.id==row.id);if(i>=0)c[i]=row;else c.push(row)}else if(c&&typeof c=='object')c[row.id]=row}
+ function mergeLocal(t0){const now=Date.now();
+  TOUCH.forEach((v,k)=>{if(!Q.has(k)&&now-v.ts>120000){TOUCH.delete(k);return}
+   if(Q.has(k)||(v.doneAt&&v.doneAt>=t0-50))put(v.t,v.row)})}
+ const _ldq=load;load=async function(){const t0=Date.now(),r=await _ldq.apply(this,arguments);try{mergeLocal(t0)}catch(e){}return r};
  /* simpan sekarang dan tunggu sampai selesai; hasilnya jumlah yang masih gagal */
  window.saveNow=async function(){for(let i=0;i<3&&Q.size;i++){Q.forEach(v=>{v.at=0});await flush()}return Q.size};
  /* cek ulang ke server bahwa baris benar-benar ada; null = tidak bisa diverifikasi */
@@ -1692,6 +1702,10 @@ document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.displ
   return{n:rows.length,bad,unver}};
  document.body.insertAdjacentHTML('beforeend','<div id="svfail"><span></span><button type="button" id="svretry">Coba simpan lagi</button></div>');
  document.getElementById('svretry').addEventListener('click',()=>{Q.forEach(v=>{v.at=0;v.fail=false});flush()});
+ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-act="logout"]');if(!b||b.dataset.go||!Q.size)return;
+  e.stopImmediatePropagation();e.preventDefault();const n=await window.saveNow();
+  if(n&&!confirm(n+' data belum tersimpan dan akan hilang jika Anda keluar. Tetap keluar?'))return;
+  Q.clear();PEND=0;b.dataset.go=1;b.click();delete b.dataset.go},true);
  window.addEventListener('beforeunload',e=>{if(Q.size){e.preventDefault();e.returnValue=''}});
  window.addEventListener('pagehide',()=>{if(Q.size){Q.forEach(v=>{v.at=0});flush()}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&Q.size){Q.forEach(v=>{if(!v.fail)v.at=0});flush()}});
@@ -1704,8 +1718,9 @@ document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.displ
   busy=true;dirty=false;
   try{
    const y=window.scrollY,sc=[...document.querySelectorAll('main,.main,.content,#view,.wrap>div')].map(e=>[e,e.scrollTop]);
-   await load();render();
-   window.scrollTo(0,y);document.querySelectorAll('main,.main,.content,#view,.wrap>div').forEach((e,i)=>{if(sc[i]&&sc[i][0]===e)e.scrollTop=sc[i][1]});
+   const v0=VER;await load();
+   if(typing()||PEND>0||VER!=v0||document.querySelector('dialog[open]')){schedule(1200)}else{render();
+   window.scrollTo(0,y);document.querySelectorAll('main,.main,.content,#view,.wrap>div').forEach((e,i)=>{if(sc[i]&&sc[i][0]===e)e.scrollTop=sc[i][1]})}
   }catch(e){}
   busy=false;
  }
