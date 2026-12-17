@@ -115,7 +115,17 @@ async function auth(up){const e=$('#em').value.trim(),p=$('#pw').value;if(!e||p.
  if(r.error)return toast(r.error.message);if(!r.data.session)return toast('Akun dibuat. Konfirmasi lewat email, lalu masuk.');start()}
 /* urutan siswa: abjad nama (A-Z) */
 function cmpN(a,b){return String(a.nama||'').trim().localeCompare(String(b.nama||'').trim(),'id',{sensitivity:'base'})}
-async function load(){const n=TBL.length,rs=await Promise.all([...TBL.map(t=>sb.from(t).select('*')),sb.from('nilai').select('*'),sb.from('pend').select('*'),sb.from('pengaturan').select('*'),sb.from('profiles').select('*'),sb.from('kok_nilai').select('*'),sb.from('kok_desk').select('*')]);
+/* Baca SEMUA baris tabel halaman demi halaman. Server membatasi satu permintaan (umumnya 1000 baris),
+   sehingga tabel besar seperti nilai terpotong dan nilai yang sudah tersimpan tampak hilang. */
+async function selAll(t){let out=[],from=0,err=null;
+ for(let g=0;g<500;g++){let r=null;
+  for(let a=0;a<3;a++){try{r=await sb.from(t).select('*').order('id').range(from,from+999);if(r.error&&a==0&&g==0){const r2=await sb.from(t).select('*');if(!r2.error)return r2}}catch(e){r={error:{message:e.message||String(e)}}}
+   if(!r.error)break;await new Promise(z=>setTimeout(z,600*(a+1)))}
+  if(r.error){err=r.error;break}
+  const d=r.data||[];if(!d.length)break;out=out.concat(d);from+=d.length}
+ return err?{data:null,error:err}:{data:out,error:null}}
+async function load(){const n=TBL.length,rs=await Promise.all([...TBL.map(t=>selAll(t)),selAll('nilai'),selAll('pend'),selAll('pengaturan'),selAll('profiles'),selAll('kok_nilai'),selAll('kok_desk')]);
+ {const bad=rs.find(r=>r.error);if(bad){const m=bad.error.message||'gagal';toast('Gagal memuat data dari server ('+m+'). Data yang tampil bisa tidak lengkap. Periksa sinyal internet lalu muat ulang halaman.');throw new Error(m)}}
  const d=EMPTY();TBL.forEach((t,i)=>d[t]=rs[i].data||[]);if(Array.isArray(d.siswa))d.siswa.sort(cmpN);(rs[n].data||[]).forEach(x=>d.nilai[x.siswa+'|'+x.mapel]=x);(rs[n+1].data||[]).forEach(x=>d.pend[x.id]=x);
  Object.assign(d.set,(rs[n+2].data||[])[0]?.data||{});d.users=rs[n+3].data||[];(rs[n+4].data||[]).forEach(x=>d.kok_nilai[x.id]=x);(rs[n+5].data||[]).forEach(x=>d.kok_desk[x.id]=x);db=d}
 async function start(){
@@ -365,7 +375,7 @@ async function boot(){const u=LG('er-url')||DEF_URL,k=LG('er-key')||DEF_KEY;if(!
 /* ===== TAMBAHAN: semester, Excel, logo/ttd/foto, laporan akumulatif ===== */
 document.head.insertAdjacentHTML('beforeend','<style>label.o{font:inherit;font-weight:600;border-radius:9px;cursor:pointer;background:#fff;color:var(--td);border:1px solid var(--t);padding:5px 10px;display:inline-block}.nt{background:#fff8e1;border:1px solid #f0d98c;border-radius:10px;padding:10px 12px;margin-bottom:12px;color:#5b4a00}</style>');
 const SMS=['Kelas 7 Ganjil','Kelas 7 Genap','Kelas 8 Ganjil','Kelas 8 Genap','Kelas 9 Ganjil','Kelas 9 Genap'],SN=[1,2,3,4,5,6];
-const _load=load;load=async function(){await _load();db.nsem={};const r=await sb.from('nilai_sem').select('*');db.nsemErr=r.error?r.error.message:'';(r.data||[]).forEach(x=>db.nsem[x.id]=x)};
+const _load=load;load=async function(){await _load();db.nsem={};const r=await selAll('nilai_sem');db.nsemErr=r.error?r.error.message:'';(r.data||[]).forEach(x=>db.nsem[x.id]=x)};
 const _menu=menu;menu=function(){const A=_menu(),r=me.role;if(r=='baru'||r=='siswa')return A;const w=r=='guru'&&wali(),add=[];
  if(r=='admin')add.push(['#','Impor & Arsip'],['impdp','Impor Dapodik (Excel)'],['arsip','Arsip Nilai Semester']);
  if(r=='admin'||r=='kepsek'||w)add.push(['#','Laporan Akumulatif'],['perk','Perkembangan Nilai'],['induk','Buku Induk & TNR'],['trans','Transkrip Ijazah']);
@@ -507,7 +517,7 @@ async function authView(){const{data:i}=await sb.rpc('info_login'),I=i||{},{data
 function lupaView(){$('#root').innerHTML=`<div class="auth"><h1>Reset Password</h1><p class="sub">Isi data persis seperti yang terdaftar. Email diisi di menu Profil setelah login. Jika gagal, minta administrator mereset.</p><label>Username<input id="lu"></label><label>Email<input id="le" type="email"></label><label>Nama lengkap<input id="ln"></label><label>Password baru<input id="lp" type="password" autocomplete="new-password"></label><button class="p" data-act="lupasend">Simpan password baru</button><button class="x" data-act="kembali">Batal / Kembali</button></div>`}
 /* Dimensi Profil Lulusan untuk kelas Kurikulum 2013 */
 const K13=kid=>(db.kelas.find(k=>k.id==kid)||{}).kurikulum=='K2013',HV={Berkembang:1,Cakap:2,Mahir:3},dnm=k=>subName(k)+' ('+DIM.find(d=>d[0]==k.split('.')[0])[1]+')';
-const _l2=load;load=async function(){await _l2();db.dpl_nilai={};db.dpl_desk={};const[a,b]=await Promise.all([sb.from('dpl_nilai').select('*'),sb.from('dpl_desk').select('*')]);(a.data||[]).forEach(x=>db.dpl_nilai[x.id]=x);(b.data||[]).forEach(x=>db.dpl_desk[x.id]=x)};
+const _l2=load;load=async function(){await _l2();db.dpl_nilai={};db.dpl_desk={};const[a,b]=await Promise.all([selAll('dpl_nilai'),selAll('dpl_desk')]);(a.data||[]).forEach(x=>db.dpl_nilai[x.id]=x);(b.data||[]).forEach(x=>db.dpl_desk[x.id]=x)};
 const genDpl=sid=>{const b={};Object.values(db.dpl_nilai).filter(r=>r.siswa==sid&&r.predikat).forEach(r=>{if(!b[r.sub]||HV[r.predikat]>HV[b[r.sub]])b[r.sub]=r.predikat});const g=p=>Object.keys(b).filter(k=>b[k]==p).map(dnm),M=g('Mahir'),C=g('Cakap'),B=g('Berkembang'),P=[];
  if(M.length)P.push('menunjukkan capaian mahir pada '+M.join(', '));if(C.length)P.push('cakap pada '+C.join(', '));if(B.length)P.push('masih berkembang pada '+B.join(', '));return P.length?'Ananda '+P.join('; ')+'.':''};
 const dplSec=s=>K13(s.kelas)?`<h4>Sikap: Dimensi Profil Lulusan</h4><table><tr><td>${esc((db.dpl_desk[s.id]||{}).teks)||'-'}</td></tr></table>`:'';
