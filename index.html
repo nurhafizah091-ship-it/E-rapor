@@ -119,15 +119,17 @@ function cmpN(a,b){return String(a.nama||'').trim().localeCompare(String(b.nama|
    sehingga tabel besar seperti nilai terpotong dan nilai yang sudah tersimpan tampak hilang. */
 async function selAll(t){let out=[],from=0,err=null;
  for(let g=0;g<500;g++){let r=null;
-  for(let a=0;a<3;a++){try{r=await sb.from(t).select('*').order('id').range(from,from+999);if(r.error&&a==0&&g==0){const r2=await sb.from(t).select('*');if(!r2.error)return r2}}catch(e){r={error:{message:e.message||String(e)}}}
-   if(!r.error)break;await new Promise(z=>setTimeout(z,600*(a+1)))}
+  for(let a=0;a<3;a++){try{r=await sb.from(t).select('*').order('id').range(from,from+999);if(r.error&&a==0&&g==0&&!/permission denied/i.test(r.error.message||'')){const r2=await sb.from(t).select('*');if(!r2.error)return r2}}catch(e){r={error:{message:e.message||String(e)}}}
+   if(!r.error||/permission denied/i.test(r.error.message||''))break;await new Promise(z=>setTimeout(z,600*(a+1)))}
   if(r.error){err=r.error;break}
   const d=r.data||[];if(!d.length)break;out=out.concat(d);from+=d.length}
  return err?{data:null,error:err}:{data:out,error:null}}
 async function load(){const n=TBL.length,rs=await Promise.all([...TBL.map(t=>selAll(t)),selAll('nilai'),selAll('pend'),selAll('pengaturan'),selAll('profiles'),selAll('kok_nilai'),selAll('kok_desk')]);
- {const bad=rs.find(r=>r.error);if(bad){const m=bad.error.message||'gagal';toast('Gagal memuat data dari server ('+m+'). Data yang tampil bisa tidak lengkap. Periksa sinyal internet lalu muat ulang halaman.');throw new Error(m)}}
+ const NAMES=[...TBL,'nilai','pend','pengaturan','profiles','kok_nilai','kok_desk'],FAIL=rs.map((r,i)=>r.error?[NAMES[i],r.error.message||'gagal']:null).filter(Boolean);
+ if(FAIL.length){const sig=FAIL.map(f=>f[0]+f[1]).join('|');if(load._w!==sig){load._w=sig;const nm2=FAIL.map(f=>f[0]).join(', ');
+  toast(FAIL.every(f=>/permission denied/i.test(f[1]))?'Akun ini belum diberi izin membaca tabel '+nm2+' di database (permission denied), jadi datanya tidak tampil. Minta administrator menjalankan perbaikan izin (GRANT) di Database ABD.':'Sebagian data ('+nm2+') gagal dimuat dari server: '+FAIL[0][1]+'. Data yang tampil bisa tidak lengkap. Periksa sinyal internet lalu muat ulang halaman.')}}
  const d=EMPTY();TBL.forEach((t,i)=>d[t]=rs[i].data||[]);if(Array.isArray(d.siswa))d.siswa.sort(cmpN);(rs[n].data||[]).forEach(x=>d.nilai[x.siswa+'|'+x.mapel]=x);(rs[n+1].data||[]).forEach(x=>d.pend[x.id]=x);
- Object.assign(d.set,(rs[n+2].data||[])[0]?.data||{});d.users=rs[n+3].data||[];(rs[n+4].data||[]).forEach(x=>d.kok_nilai[x.id]=x);(rs[n+5].data||[]).forEach(x=>d.kok_desk[x.id]=x);db=d}
+ Object.assign(d.set,(rs[n+2].data||[])[0]?.data||{});d.users=rs[n+3].data||[];(rs[n+4].data||[]).forEach(x=>d.kok_nilai[x.id]=x);(rs[n+5].data||[]).forEach(x=>d.kok_desk[x.id]=x);{const o=db;if(o)FAIL.forEach(f=>{const t=f[0];if(t=='pengaturan')return;const k=t=='profiles'?'users':t;if(o[k]!==undefined)d[k]=o[k]})}db=d}
 async function start(){
  const{data:{user}}=await sb.auth.getUser();const p=await sb.from('profiles').select('*').eq('id',user.id).single();
  if(p.error){await sb.auth.signOut();me=null;await authView();return toast('Profil akun ini tidak ada di database ('+p.error.message+'). Sesi lama dihapus; buat/masuk dengan akun administrator, atau jalankan perbaiki-profil.sql.')}
