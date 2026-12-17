@@ -117,10 +117,15 @@ async function auth(up){const e=$('#em').value.trim(),p=$('#pw').value;if(!e||p.
 function cmpN(a,b){return String(a.nama||'').trim().localeCompare(String(b.nama||'').trim(),'id',{sensitivity:'base'})}
 /* Baca SEMUA baris tabel halaman demi halaman. Server membatasi satu permintaan (umumnya 1000 baris),
    sehingga tabel besar seperti nilai terpotong dan nilai yang sudah tersimpan tampak hilang. */
-async function selAll(t){let out=[],from=0,err=null;
+async function selAll(t){let out=[],from=0,err=null,ord=true;
  for(let g=0;g<500;g++){let r=null;
-  for(let a=0;a<3;a++){try{r=await sb.from(t).select('*').order('id').range(from,from+999);if(r.error&&a==0&&g==0&&!/permission denied/i.test(r.error.message||'')){const r2=await sb.from(t).select('*');if(!r2.error)return r2}}catch(e){r={error:{message:e.message||String(e)}}}
-   if(!r.error||/permission denied/i.test(r.error.message||''))break;await new Promise(z=>setTimeout(z,600*(a+1)))}
+  for(let a=0;a<3;a++){
+   try{let q=sb.from(t).select('*');if(ord)q=q.order('id');r=await q.range(from,from+999)}catch(e){r={error:{message:e.message||String(e)}}}
+   if(!r.error)break;
+   /* urutan 'id' gagal? ulangi tanpa urutan, seperti cara baca lama, sebelum menyerah */
+   if(ord&&g==0){ord=false;a--;continue}
+   if(/permission denied/i.test(r.error.message||''))break;
+   await new Promise(z=>setTimeout(z,600*(a+1)))}
   if(r.error){err=r.error;break}
   const d=r.data||[];if(!d.length)break;out=out.concat(d);from+=d.length}
  return err?{data:null,error:err}:{data:out,error:null}}
