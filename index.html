@@ -465,11 +465,11 @@ const normTP=t=>t.trim().replace(/^peserta didik (dapat )?/i,'').replace(/^./,c=
 V.tp=()=>{const L=ui.mapel?tpList(ui.mapel):[],used=id=>Object.values(db.nilai).some(r=>ids(r.tc).includes(id)||ids(r.pp).includes(id));
  return`<h1>Tujuan Pembelajaran</h1><p class="sub">TP diinput satu kali oleh guru pengampu dan berlaku untuk semua kelas di tingkat yang sama yang mapelnya diampu guru yang sama. Jika guru pengampunya berbeda, TP diisi terpisah (contoh: VIII A guru 1, VIII B dan VIII C guru 2: VIII B dan VIII C memakai TP yang sama, VIII A punya TP sendiri). Pengaturan ini berlaku untuk semua tingkat. Tulis diawali huruf kecil tanpa kata "Peserta didik dapat", misal: memahami makna kedaulatan rakyat. Maksimal 10 TP sekali simpan. TP yang sudah dipakai pada nilai tidak bisa dihapus.</p><div class="card">${pickK()} ${pickM()}</div>${ui.mapel?`<div class="card"><textarea id="tpm" rows="5" style="width:100%" placeholder="Satu TP per baris (maksimal 10)"></textarea><br><button class="p" data-act="tpadd">Simpan TP</button></div><div class="card">${tbl(['No','Tujuan pembelajaran','Kelas input',''],L.map((t,i)=>[i+1,esc(t.teks),esc(nm('kelas',nm('mapel',t.mapel,'kelas'))),used(t.id)?'Dipakai':del('tp',t.id)]))}</div>`:'<div class="emp">Pilih kelas dan mapel dulu.</div>'}`};
 inj('tp',()=>xbar('tp'));
-async function impNilai(R){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');let n=0;const tp=tpList(ui.mapel);
+async function impNilai(R){if(!ui.mapel)return toast('Pilih kelas dan mapel dulu.');let n=0;const L=[],tp=tpList(ui.mapel);
  for(const r of R){const s=SW().find(x=>x.nisn==gx(r,'nisn')),v=r['nilai'];if(!s||v===''||v===undefined||isNaN(+v))continue;const k=s.id+'|'+ui.mapel,o=db.nilai[k]=db.nilai[k]||{id:k,siswa:s.id,mapel:ui.mapel,tc:'',pp:'',dt:'',dr:''};o.nilai=Math.max(0,Math.min(100,+v));
   const T=[],Q=[];tp.forEach((t,i)=>{const c=String(r['tp'+(i+1)]||'').trim().toUpperCase();if(c=='T')T.push(t.id);else if(c=='R')Q.push(t.id)});if(T.length||Q.length){o.tc=T.join(',');o.pp=Q.join(',')}
-  if(T.length||Q.length||(!o.dt&&!o.dr))gen(o,ui.mapel);push('nilai',o,100);n++}
- render();toast(n?n+' nilai diimpor (cocokkan lewat NISN; kolom TP1.. berisi T atau R).':'Tidak ada nilai yang cocok. Pakai kolom NISN dan Nilai.')}
+  if(T.length||Q.length||(!o.dt&&!o.dr))gen(o,ui.mapel);L.push(o);n++}
+ const sv=n?await saveAndVerify('nilai',L):{bad:0};render();toast(sv.bad?'Gagal: '+sv.bad+' dari '+n+' nilai belum tersimpan. Ulangi impor setelah sinyal stabil.':n?n+' nilai berhasil diimpor dan disimpan (cocokkan lewat NISN; kolom TP1.. berisi T atau R).':'Tidak ada nilai yang cocok. Pakai kolom NISN dan Nilai.')}
 /* Pengguna dibuat administrator */
 V.user=()=>{const lv=ui.ulv||'guru',cand=lv=='guru'?db.guru:lv=='siswa'?db.siswa:[],link=u=>u.guru?nm('guru',u.guru):u.siswa?nm('siswa',u.siswa):'-';
  return`<h1>Data Pengguna</h1><p class="sub">Akun dibuat administrator; tidak ada pendaftaran mandiri. Default guru: username NIP atau nama tanpa spasi, password @dikdasmen123456*. Default siswa: username NISN atau nama tanpa spasi, password erapor2025*. Wali kelas, koordinator projek, dan pembina ekskul mengikuti data kelas, kelompok kokurikuler, dan ekstrakurikuler.</p>
@@ -1284,7 +1284,8 @@ const _post=post;post=function(){_post();lockTP()};
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-zx]');if(!b)return;const a=b.dataset.zx;
  if(a=='deskv'){ui.nd=!ui.nd;render()}
- else if(a=='nsave'){let n=0;SW().forEach(s=>{const r=db.nilai[s.id+'|'+ui.mapel];if(r){push('nilai',r,0);n++}});toast(n+' data nilai disimpan.')}
+ else if(a=='nsave'){if(b.disabled)return;const L=[];SW().forEach(s=>{const r=db.nilai[s.id+'|'+ui.mapel];if(r)L.push(r)});if(!L.length)return toast('Belum ada nilai yang diisi.');
+  b.disabled=true;saveAndVerify('nilai',L).then(x=>{b.disabled=false;toast(x.bad?'Gagal: '+x.bad+' dari '+x.n+' nilai belum tersimpan. Periksa sinyal internet lalu tekan Simpan Data Nilai lagi.':x.n+' data nilai berhasil disimpan'+(x.unver?'.':' dan sudah dicek di server.'))})}
  else if(a=='tpsave'){if(!ui.mapel)return;const old=[...document.querySelectorAll('[data-zto]')],nw=[...document.querySelectorAll('.ztn')].map(i=>normTP(i.value)).filter(Boolean);
   if(nw.length>10)return toast('Maksimal 10 TP baru sekali simpan.');
   old.forEach(i=>{const t=db.tp.find(x=>x.id==i.dataset.zto),v=normTP(i.value);if(t&&v&&v!==t.teks){t.teks=v;push('tp',t,0)}});
@@ -1302,7 +1303,8 @@ const _vnk=V.neks;V.neks=function(){let h=_vnk.apply(this,arguments);if(!ui.eks)
  h=h.replace('Ekspor Excel','Download Format Import').replace('Impor Excel','Pilih File Nilai / Import Nilai');
  return repT(h,'<th>Deskripsi</th>',tbl(['No','Nama Siswa','NISN','Ekskul','Nilai','Deskripsi','Opsi'],L.map((a,i)=>{const s=db.siswa.find(x=>x.id==a.siswa)||{};return[i+1,esc(s.nama),esc(s.nisn),esc(nm('ekskul',a.ekskul)),`<select ${dis} data-ea="${a.id}.predikat">${EP.map(x=>`<option${a.predikat==x?' selected':''}>${x}</option>`).join('')}</select>`,`<textarea rows="2" ${dis} data-ea="${a.id}.desk">${esc(a.desk||'')}</textarea>`,a.predikat||a.desk?`<button class="x" ${dis} data-zx="ekdel:${a.id}">Hapus</button>`:'']}))+`<div class="f"><button class="p" ${dis} data-zx="eksave">Simpan Nilai</button></div>`)};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-zx]');if(!b)return;const[a,id]=b.dataset.zx.split(':');
- if(a=='eksave'){db.eks_anggota.filter(x=>x.ekskul==ui.eks&&nm('siswa',x.siswa,'kelas')==ui.kelas).forEach(x=>push('eks_anggota',x,0));toast('Nilai ekstrakurikuler disimpan.')}
+ if(a=='eksave'){const L=db.eks_anggota.filter(x=>x.ekskul==ui.eks&&nm('siswa',x.siswa,'kelas')==ui.kelas);if(!L.length)return toast('Belum ada data nilai ekstrakurikuler.');
+  b.disabled=true;saveAndVerify('eks_anggota',L).then(x=>{b.disabled=false;toast(x.bad?'Gagal: '+x.bad+' dari '+x.n+' nilai ekskul belum tersimpan. Periksa sinyal internet lalu coba lagi.':'Nilai ekstrakurikuler berhasil disimpan.')})}
  else if(a=='ekdel'){const x=db.eks_anggota.find(y=>y.id==id);if(x){x.predikat='';x.desk='';push('eks_anggota',x,0);render();toast('Nilai ekskul dihapus.')}}});
 
 /* ---- Data Kelas (Anggota) dan Detail/Edit Siswa (panduan hlm. 37-41) ---- */
@@ -1537,6 +1539,10 @@ document.head.insertAdjacentHTML('beforeend',`<style id="pgcss">
 #pgbar{position:fixed;left:0;top:0;height:4px;width:0;background:linear-gradient(90deg,#fbbf24,#f59e0b);z-index:100000;transition:width .25s ease,opacity .4s;opacity:0;pointer-events:none;box-shadow:0 0 8px #f59e0b99}
 #pgchip{position:fixed;top:72px;right:16px;z-index:99999;background:#0f172a;color:#fff;border-radius:10px;padding:9px 14px;font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;display:none;align-items:center;gap:10px;box-shadow:0 6px 20px #0004;pointer-events:none}
 #pgchip.ok{background:#15803d}
+#pgchip.er{background:#b91c1c}#pgchip.er .pgsp{display:none}
+#svfail{display:none;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:100001;background:#b91c1c;color:#fff;padding:10px 14px;border-radius:10px;font:600 13px/1.35 "Segoe UI",system-ui,sans-serif;gap:12px;align-items:center;max-width:92vw;box-shadow:0 6px 20px #0006}
+#svfail button{flex:none;background:#fff;color:#b91c1c;border:0;border-radius:8px;padding:6px 10px;font:700 12px system-ui;cursor:pointer}
+@media print{#svfail{display:none!important}}
 .pgsp{width:16px;height:16px;border:3px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:pgs .7s linear infinite;flex:none}
 #pgchip.ok .pgsp{display:none}
 @keyframes pgs{to{transform:rotate(360deg)}}
@@ -1550,24 +1556,25 @@ document.head.insertAdjacentHTML('beforeend',`<style id="pgcss">
 @media print{#pgbar,#pgchip,#pgov{display:none!important}}
 </style>`);
 document.body.insertAdjacentHTML('beforeend','<div id="pgbar"></div><div id="pgchip"><span class="pgsp"></span><span id="pgtx"></span></div><div id="pgov"><div class="bx"><b id="pgot">Memuat data...</b><div class="tr"><div class="fl" id="pgof"></div></div><small><span id="pgos">Mohon tunggu</span><span id="pgop">0%</span></small></div></div>');
-const PG={pend:0,done:0,write:false,showT:null,hideT:null,lbl:'',busy:0};
+const PG={pend:0,done:0,write:false,err:false,showT:null,hideT:null,lbl:'',busy:0};
 function pgRender(){
  const tot=PG.pend+PG.done,pc=tot?Math.min(99,Math.round(PG.done*100/tot)):0,txt=PG.lbl||(PG.write?'Menyimpan data':'Memuat data'),bar=$('#pgbar'),chip=$('#pgchip'),ov=$('#pgov');
  if(!bar)return;
  bar.style.opacity=1;bar.style.width=Math.max(8,pc)+'%';
- const big=!PG.write&&tot>=5&&PG.pend>0;
- ov.style.display=big?'flex':'none';
+ const big=!PG.write&&tot>=5&&PG.pend>0,wr=PG.write&&PG.pend>0;
+ ov.style.display=(big||wr)?'flex':'none';
+ if(wr&&!big){$('#pgot').textContent='Sabar menunggu, data sedang disimpan...';$('#pgof').style.width='100%';$('#pgop').textContent='';$('#pgos').textContent='Jangan tutup atau muat ulang halaman ini'}
  if(big){$('#pgot').textContent=txt+'...';$('#pgof').style.width=Math.max(6,pc)+'%';$('#pgop').textContent=pc+'%';$('#pgos').textContent=PG.done+' dari '+tot+' permintaan selesai'}
- chip.className='';chip.style.display=big?'none':'flex';$('#pgtx').textContent=txt+'... '+(tot>1?pc+'%':'')}
-function pgStart(w){clearTimeout(PG.hideT);if(PG.pend==0&&PG.done==0){PG.write=false}
+ chip.className='';chip.style.display=(big||wr)?'none':'flex';$('#pgtx').textContent=txt+'... '+(tot>1?pc+'%':'')}
+function pgStart(w){clearTimeout(PG.hideT);if(PG.pend==0&&PG.done==0){PG.write=false;PG.err=false}
  PG.pend++;if(w)PG.write=true;
- if(!PG.shown){clearTimeout(PG.showT);PG.showT=setTimeout(()=>{PG.shown=true;pgRender()},120)}else pgRender()}
+ if(!PG.shown){clearTimeout(PG.showT);PG.showT=setTimeout(()=>{PG.shown=true;pgRender()},w?250:120)}else pgRender()}
 function pgEnd(){PG.pend--;PG.done++;if(PG.shown)pgRender();
  if(PG.pend<=0){const w=PG.write,sh=PG.shown;clearTimeout(PG.showT);
   if(!sh){PG.pend=0;PG.done=0;PG.write=false;return}
   const bar=$('#pgbar'),chip=$('#pgchip');bar.style.width='100%';$('#pgov').style.display='none';
-  chip.className='ok';chip.style.display='flex';$('#pgtx').textContent=w?'✓ Data tersimpan':'✓ Data dimuat';
-  PG.hideT=setTimeout(()=>{bar.style.opacity=0;chip.style.display='none';setTimeout(()=>{bar.style.width='0'},400);PG.pend=0;PG.done=0;PG.write=false;PG.shown=false},w?1400:700)}}
+  const er=w&&PG.err;chip.className=er?'er':'ok';chip.style.display='flex';$('#pgtx').textContent=er?'⚠ Sebagian data belum tersimpan':w?'✓ Data tersimpan':'✓ Data dimuat';
+  PG.hideT=setTimeout(()=>{bar.style.opacity=0;chip.style.display='none';setTimeout(()=>{bar.style.width='0'},400);PG.pend=0;PG.done=0;PG.write=false;PG.shown=false},PG.err&&w?6000:w?1400:700)}}
 const _fx=window.fetch.bind(window);
 window.fetch=function(u,o){const url=String(u&&u.url||u||''),m=String((o&&o.method)||(u&&u.method)||'GET').toUpperCase();
  if(!/\/(rest|auth)\/v1\//.test(url)||/heartbeat/.test(url))return _fx(u,o);
@@ -1630,8 +1637,65 @@ document.addEventListener('click',e=>{const el=$('#toast');if(el&&el.style.displ
  const SKIPK=/sesi|seen|beat|online|ping|last|login|updated/i;
  let ch=null,tmr=null,busy=false,PEND=0,LAST=0,first=true,dirty=false;
  /* push dengan penghitung simpanan tertunda, agar muat ulang tidak menimpa ketikan yang belum tersimpan */
- push=function(t,row,w=600){const k=t+row.id;if(tm[k]){clearTimeout(tm[k]);tm[k]=0;PEND--}PEND++;
-  tm[k]=setTimeout(async()=>{tm[k]=0;try{const{error}=await sb.from(t).upsert(row);if(error)toast('Gagal menyimpan: '+error.message)}catch(e){}finally{PEND--;LAST=Date.now()}},w)};
+ const Q=new Map();let fT=null,cur=null,again=false;
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const nrm=v=>v==null||v===''?'':typeof v=='object'?JSON.stringify(v):String(v);
+ const same=(a,b)=>{a=nrm(a);b=nrm(b);return a===b||(a!==''&&b!==''&&isFinite(a)&&isFinite(b)&&+a==+b)};
+ function failUI(){const b=document.getElementById('svfail');if(!b)return;const n=[...Q.values()].filter(v=>v.fail).length;
+  if(!n){b.style.display='none';return}
+  b.firstChild.textContent='Sebagian data ('+n+') belum tersimpan ke server. Periksa sinyal internet dan jangan tutup halaman. Aplikasi mencoba lagi otomatis.';b.style.display='flex'}
+ function arm(){clearTimeout(fT);if(!Q.size)return;const m=Math.min(...[...Q.values()].map(v=>v.at));fT=setTimeout(flush,Math.max(0,m-Date.now()))}
+ async function up1(t,rows){let em='';
+  for(let a=0;a<3;a++){
+   try{const{error}=await sb.from(t).upsert(rows);if(!error)return'';em=error.message||'gagal'}catch(e){em=e.message||String(e)}
+   if(a<2)await sleep(700*(a+1))}
+  return em}
+ function ok(k,v){if(Q.get(k)===v){Q.delete(k);PEND=Q.size}}
+ function bad(k,v,e){if(Q.get(k)===v){v.fail=true;v.err=e;v.at=Date.now()+6000}}
+ async function saveRows(t,items){
+  const e=await up1(t,items.map(x=>x[1].row));
+  if(!e){items.forEach(x=>ok(x[0],x[1]));return}
+  if(items.length==1){bad(items[0][0],items[0][1],e);return}
+  for(const[k,v]of items){const e2=await up1(t,[v.row]);if(!e2)ok(k,v);else bad(k,v,e2)}}
+ async function run(){
+  pgStart(true);
+  try{
+   do{again=false;
+    const now=Date.now(),due=[...Q.entries()].filter(x=>x[1].at<=now);
+    if(!due.length)break;
+    const by={};due.forEach(x=>(by[x[1].t]=by[x[1].t]||[]).push(x));
+    for(const t in by){const L=by[t];for(let i=0;i<L.length;i+=50)await saveRows(t,L.slice(i,i+50))}
+    LAST=Date.now()
+   }while(again||[...Q.values()].some(v=>v.at<=Date.now()))
+  }catch(e){}
+  finally{PG.err=[...Q.values()].some(v=>v.fail);pgEnd();failUI();arm()}}
+ function flush(){if(cur){again=true;return cur}cur=run().finally(()=>{cur=null});return cur}
+ /* push: data masuk antrian, dikirim bergelombang dalam satu permintaan, diulang jika gagal, tidak pernah hilang diam-diam */
+ push=function(t,row,w=600){const k=t+row.id;Q.set(k,{t,row,at:Date.now()+w});PEND=Q.size;arm()};
+ /* simpan sekarang dan tunggu sampai selesai; hasilnya jumlah yang masih gagal */
+ window.saveNow=async function(){for(let i=0;i<3&&Q.size;i++){Q.forEach(v=>{v.at=0});await flush()}return Q.size};
+ /* cek ulang ke server bahwa baris benar-benar ada; null = tidak bisa diverifikasi */
+ window.verifyRows=async function(t,rows){const miss=[],stale=[];
+  try{for(let i=0;i<rows.length;i+=100){const ch=rows.slice(i,i+100),{data,error}=await sb.from(t).select('*').in('id',ch.map(r=>r.id));
+    if(error)return null;const got=new Map((data||[]).map(x=>[x.id,x]));
+    ch.forEach(r=>{const g=got.get(r.id);if(!g)miss.push(r);else if(Object.keys(r).some(k=>k in g&&!same(r[k],g[k])))stale.push(r)})}}catch(e){return null}
+  return{miss,stale}};
+ window.saveAndVerify=async function(t,rows){pgStart(true);let bad=0,unver=false;
+  try{
+   rows.forEach(r=>push(t,r,0));await window.saveNow();
+   let v=await window.verifyRows(t,rows);
+   if(v===null)unver=true;
+   else if(v.miss.length||v.stale.length){[...v.miss,...v.stale].forEach(r=>push(t,r,0));await window.saveNow();v=await window.verifyRows(t,rows);if(v&&v.miss.length)bad=v.miss.length}
+   bad=Math.max(bad,rows.filter(r=>Q.has(t+r.id)).length)
+  }catch(e){bad=rows.length}
+  finally{PG.err=bad>0;pgEnd()}
+  return{n:rows.length,bad,unver}};
+ document.body.insertAdjacentHTML('beforeend','<div id="svfail"><span></span><button type="button" id="svretry">Coba simpan lagi</button></div>');
+ document.getElementById('svretry').addEventListener('click',()=>{Q.forEach(v=>{v.at=0;v.fail=false});flush()});
+ window.addEventListener('beforeunload',e=>{if(Q.size){e.preventDefault();e.returnValue=''}});
+ window.addEventListener('pagehide',()=>{if(Q.size){Q.forEach(v=>{v.at=0});flush()}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&Q.size){Q.forEach(v=>{if(!v.fail)v.at=0});flush()}});
+ window.addEventListener('online',()=>{if(Q.size){Q.forEach(v=>{v.at=0;v.fail=false});flush()}});
  const typing=()=>{const a=document.activeElement;return !!a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!/^(checkbox|radio|button|submit|file)$/.test(a.type||'')};
  function schedule(ms){clearTimeout(tmr);tmr=setTimeout(refresh,ms)}
  async function refresh(){
