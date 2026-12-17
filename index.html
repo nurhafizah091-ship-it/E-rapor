@@ -655,7 +655,7 @@ document.addEventListener('click',async e=>{const x=e.target.dataset.xa;if(!x)re
 /* Grafik Nilai Rapor untuk admin, kepala sekolah, wali kelas */
 V.grafikk=()=>V.grafik().replace('mapel yang Anda ampu','mapel pada kelas yang dipilih');
 /* Info Aplikasi */
-V.info=()=>{const S=db.set;return`<h1>Info Aplikasi</h1><p class="sub">Informasi aplikasi e-Rapor SMP.</p><div class="card">${tbl(['Keterangan','Isi'],[['Nama aplikasi','e-Rapor SMP (versi web multiuser)'],['Versi aplikasi','2026.6'],['Pengembang','Abd. Pandrik Lesi, S.Pd.,Gr.'],['Sekolah',esc(S.sekolah||'-')],['Tahun pelajaran dan semester',esc((S.tahun||'-')+' / '+(S.semester||'-'))],['Penyimpanan data','Database ABD (database terpusat, akses sesuai peran)'],['Anda masuk sebagai',esc(me.nama||me.username||'')+' ('+ROLE[me.role]+')']])}</div>
+V.info=()=>{const S=db.set;return`<h1>Info Aplikasi</h1><p class="sub">Informasi aplikasi e-Rapor SMP.</p><div class="card">${tbl(['Keterangan','Isi'],[['Nama aplikasi','e-Rapor SMP (versi web multiuser)'],['Versi aplikasi','2026.6.1'],['Pengembang','Abd. Pandrik Lesi, S.Pd.,Gr.'],['Sekolah',esc(S.sekolah||'-')],['Tahun pelajaran dan semester',esc((S.tahun||'-')+' / '+(S.semester||'-'))],['Penyimpanan data','Database ABD (database terpusat, akses sesuai peran)'],['Anda masuk sebagai',esc(me.nama||me.username||'')+' ('+ROLE[me.role]+')']])}</div>
  <div class="card"><b>Perbedaan dengan e-Rapor resmi</b><ul><li>Data guru, siswa, dan pembelajaran dimasukkan lewat impor Excel atau input manual, tidak lewat Web Service Dapodik.</li><li>Pengiriman nilai ke Dapodik dilakukan dengan mengunduh berkas Excel dari menu Kirim Nilai ke Dapodik.</li><li>Wali kelas, pembina ekstrakurikuler, dan koordinator kokurikuler ditetapkan administrator di menu Tugas Tambahan.</li><li>Menu P5 tidak disediakan karena berlaku sampai tahun ajaran 2024/2025; digantikan Kokurikuler.</li></ul></div>`};
 /* Ubah Tampilan */
 const TEMA={teal:['Hijau toska','#0f766e','#0b4f4a','#d9f0ec'],biru:['Biru','#1d4ed8','#1e3a8a','#dbeafe'],ungu:['Ungu','#7c3aed','#5b21b6','#ede9fe'],hijau:['Hijau','#15803d','#166534','#dcfce7'],merah:['Merah','#be123c','#881337','#ffe4e6'],oranye:['Oranye','#c2410c','#7c2d12','#ffedd5'],abu:['Abu-abu','#334155','#0f172a','#e2e8f0']};
@@ -1072,7 +1072,7 @@ document.addEventListener('click',e=>{const t=e.target;
  pindahSiswa(sel,to,$('#mvnil').checked)});
 
 /* ===== TAMPILAN BARU (login, sidebar, header, footer, dashboard) - Versi 2026.6 ===== */
-const APPVER='2026.6',APPDEV='Abd. Pandrik Lesi, S.Pd.,Gr.';
+const APPVER='2026.6.1',APPDEV='Abd. Pandrik Lesi, S.Pd.,Gr.';
 document.head.insertAdjacentHTML('beforeend',`<style id="zcss">
 :root{--t:#05397a;--td:#032d63;--tl:#dbe6f7;--c:#c0182b;--bg:#e5e5e7;--ink:#1c2b45;--mu:#5a6b86;--ln:#d3d9e4}
 body{font-family:"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:34px}
