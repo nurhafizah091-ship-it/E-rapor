@@ -133,6 +133,7 @@ async function load(){const n=TBL.length,rs=await Promise.all([...TBL.map(t=>sel
  const NAMES=[...TBL,'nilai','pend','pengaturan','profiles','kok_nilai','kok_desk'],FAIL=rs.map((r,i)=>r.error?[NAMES[i],r.error.message||'gagal',r.error.code||'']:null).filter(Boolean);
  if(FAIL.length){const sig=FAIL.map(f=>f[0]+f[1]).join('|');if(load._w!==sig){load._w=sig;const nm2=FAIL.map(f=>f[0]).join(', ');
   let dg='';try{const{data:{session}}=await sb.auth.getSession();if(!session)dg='sesi login: TIDAK ADA (anon)';else{const j=JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));dg='peran sesi: '+j.role+', id akun: '+j.sub+(j.exp*1000<Date.now()?', sesi KEDALUWARSA':'')}}catch(e){dg='sesi tidak terbaca'}
+  try{dg+=', database: '+new URL(sb.supabaseUrl).host}catch(e){}
   dg+=', kode: '+(FAIL[0][2]||'-')+', versi: '+'build simpan-v4';
   toast(FAIL.every(f=>/permission denied/i.test(f[1]))?'Akun ini belum diberi izin membaca tabel '+nm2+' di database (permission denied), jadi datanya tidak tampil. Minta administrator menjalankan perbaikan izin (GRANT) di Database ABD. ['+dg+']':'Sebagian data ('+nm2+') gagal dimuat dari server: '+FAIL[0][1]+'. Data yang tampil bisa tidak lengkap. Periksa sinyal internet lalu muat ulang halaman. ['+dg+']')}}
  const d=EMPTY();TBL.forEach((t,i)=>d[t]=rs[i].data||[]);if(Array.isArray(d.siswa))d.siswa.sort(cmpN);(rs[n].data||[]).forEach(x=>d.nilai[x.siswa+'|'+x.mapel]=x);(rs[n+1].data||[]).forEach(x=>d.pend[x.id]=x);
@@ -270,7 +271,7 @@ document.addEventListener('click',async e=>{const t=e.target,a=t.dataset.act;
  if(t.dataset.nav){navTo(t.dataset.nav);ui.all=false;render();scrollTo(0,0)}
  else if(t.dataset.tab){const[k,v]=t.dataset.tab.split(':');ui[k]=v;render()}
  else if(t.dataset.prof){ui.prof=ui.prof==t.dataset.prof?'':t.dataset.prof;render()}
- else if(a=='cfg'){const u=$('#u').value.trim(),k=$('#k').value.trim();if(!u||!k)return toast('Isi URL dan anon key.');let uo;try{uo=new URL(/^https?:\/\//i.test(u)?u:'https://'+u).origin}catch(x){return toast('Project URL tidak valid.')}LS('er-url',uo);LS('er-key',k.replace(/\s+/g,''));boot()}
+ else if(a=='cfg'){const u=$('#u').value.trim(),k=$('#k').value.trim();if(!u||!k)return toast('Isi URL dan anon key.');let uo;try{uo=new URL(/^https?:\/\//i.test(u)?u:'https://'+u).origin}catch(x){return toast('Project URL tidak valid.')}LS('er-url',uo);LS('er-manual','1');LS('er-key',k.replace(/\s+/g,''));boot()}
  else if(a=='cfgreset'){await sb?.auth.signOut();cfgView()}
  else if(a=='login')auth(false);else if(a=='signup')auth(true)
  else if(a=='logout'){clearInterval(window.hb);await sb.rpc('keluar_sesi');await sb.auth.signOut();me=null;authView()}
@@ -379,7 +380,9 @@ document.addEventListener('input',e=>{const t=e.target;
  else if(t.dataset.m){const[id,f]=t.dataset.m.split('.'),r=db.mapel.find(x=>x.id==id);if(r){r[f]=t.value;push('mapel',r)}}});
 /* ISI DUA BARIS INI SEKALI SAJA (Project URL dan anon public key Supabase). Setelah diisi, aplikasi tidak meminta koneksi lagi di perangkat mana pun. */
 const DEF_URL='https://kdvibjpmxrjqgrmvcage.supabase.co',DEF_KEY='sb_publishable_dwTK4lnlASqopGEi6KCz9w_f4QJikog';
-async function boot(){const u=LG('er-url')||DEF_URL,k=LG('er-key')||DEF_KEY;if(!u||!k||!window.supabase)return cfgView();
+/* Koneksi bawaan (DEF_URL/DEF_KEY) adalah acuan. Koneksi lama yang tersimpan di browser tidak dipakai lagi, kecuali administrator menyimpannya sendiri lewat 'Ubah koneksi Database ABD' pada versi ini. */
+async function boot(){const man=LG('er-manual')==='1';if(!man&&(LG('er-url')||LG('er-key'))){LS('er-url',null);LS('er-key',null)}
+ const u=(man&&LG('er-url'))||DEF_URL,k=(man&&LG('er-key'))||DEF_KEY;if(!u||!k||!window.supabase)return cfgView();
  sb=supabase.createClient(u,k);const{data:{session}}=await sb.auth.getSession();session?start():authView()}
 /* ===== TAMBAHAN: semester, Excel, logo/ttd/foto, laporan akumulatif ===== */
 document.head.insertAdjacentHTML('beforeend','<style>label.o{font:inherit;font-weight:600;border-radius:9px;cursor:pointer;background:#fff;color:var(--td);border:1px solid var(--t);padding:5px 10px;display:inline-block}.nt{background:#fff8e1;border:1px solid #f0d98c;border-radius:10px;padding:10px 12px;margin-bottom:12px;color:#5b4a00}</style>');
