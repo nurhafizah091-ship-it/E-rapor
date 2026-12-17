@@ -130,9 +130,11 @@ async function selAll(t){let out=[],from=0,err=null,ord=true;
   const d=r.data||[];if(!d.length)break;out=out.concat(d);from+=d.length}
  return err?{data:null,error:err}:{data:out,error:null}}
 async function load(){const n=TBL.length,rs=await Promise.all([...TBL.map(t=>selAll(t)),selAll('nilai'),selAll('pend'),selAll('pengaturan'),selAll('profiles'),selAll('kok_nilai'),selAll('kok_desk')]);
- const NAMES=[...TBL,'nilai','pend','pengaturan','profiles','kok_nilai','kok_desk'],FAIL=rs.map((r,i)=>r.error?[NAMES[i],r.error.message||'gagal']:null).filter(Boolean);
+ const NAMES=[...TBL,'nilai','pend','pengaturan','profiles','kok_nilai','kok_desk'],FAIL=rs.map((r,i)=>r.error?[NAMES[i],r.error.message||'gagal',r.error.code||'']:null).filter(Boolean);
  if(FAIL.length){const sig=FAIL.map(f=>f[0]+f[1]).join('|');if(load._w!==sig){load._w=sig;const nm2=FAIL.map(f=>f[0]).join(', ');
-  toast(FAIL.every(f=>/permission denied/i.test(f[1]))?'Akun ini belum diberi izin membaca tabel '+nm2+' di database (permission denied), jadi datanya tidak tampil. Minta administrator menjalankan perbaikan izin (GRANT) di Database ABD.':'Sebagian data ('+nm2+') gagal dimuat dari server: '+FAIL[0][1]+'. Data yang tampil bisa tidak lengkap. Periksa sinyal internet lalu muat ulang halaman.')}}
+  let dg='';try{const{data:{session}}=await sb.auth.getSession();if(!session)dg='sesi login: TIDAK ADA (anon)';else{const j=JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));dg='peran sesi: '+j.role+', id akun: '+j.sub+(j.exp*1000<Date.now()?', sesi KEDALUWARSA':'')}}catch(e){dg='sesi tidak terbaca'}
+  dg+=', kode: '+(FAIL[0][2]||'-')+', versi: '+'build simpan-v4';
+  toast(FAIL.every(f=>/permission denied/i.test(f[1]))?'Akun ini belum diberi izin membaca tabel '+nm2+' di database (permission denied), jadi datanya tidak tampil. Minta administrator menjalankan perbaikan izin (GRANT) di Database ABD. ['+dg+']':'Sebagian data ('+nm2+') gagal dimuat dari server: '+FAIL[0][1]+'. Data yang tampil bisa tidak lengkap. Periksa sinyal internet lalu muat ulang halaman. ['+dg+']')}}
  const d=EMPTY();TBL.forEach((t,i)=>d[t]=rs[i].data||[]);if(Array.isArray(d.siswa))d.siswa.sort(cmpN);(rs[n].data||[]).forEach(x=>d.nilai[x.siswa+'|'+x.mapel]=x);(rs[n+1].data||[]).forEach(x=>d.pend[x.id]=x);
  Object.assign(d.set,(rs[n+2].data||[])[0]?.data||{});d.users=rs[n+3].data||[];(rs[n+4].data||[]).forEach(x=>d.kok_nilai[x.id]=x);(rs[n+5].data||[]).forEach(x=>d.kok_desk[x.id]=x);{const o=db;if(o)FAIL.forEach(f=>{const t=f[0];if(t=='pengaturan')return;const k=t=='profiles'?'users':t;if(o[k]!==undefined)d[k]=o[k]})}db=d}
 async function start(){
